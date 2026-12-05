@@ -30,6 +30,10 @@ models/**
 .env.*
 kaggle.json
 
+# --- OS clutter -------------------------------------------------------------
+desktop.ini
+Thumbs.db
+
 # --- Python / virtual environments ----------------------------------------
 venv/
 .venv/

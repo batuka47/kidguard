@@ -122,8 +122,34 @@ python scripts\rename_to_hash.py    # Pixiv-ID names -> content hashes (before c
 python scripts\stats.py             # -> reports\stats.md
 ```
 
-Labels end up in `data/metadata.csv` (`path,label,source,group_id,split,orig_label`).
+Labels end up in `data/metadata.csv`
+(`path,label,source,group_id,split,orig_label,subcat,collector`).
 Rejected files are moved to `data\interim\rejected\<reason>\`, never deleted.
+
+Our own phone screenshots: `python scripts\download.py own --url <Drive folder link>`
+(only `raw/own_screenshots/`, excluded folders are never downloaded), then the
+same steps from `import_images.py` on.
+
+## Phase 4: review + splits
+
+```powershell
+python scripts\review.py --label gore            # HTML page -> data\interim\review\gore\index.html
+python scripts\apply_review.py --decisions <Downloads>\review_gore.csv --dry-run
+python scripts\apply_review.py --decisions <Downloads>\review_gore.csv
+python scripts\make_splits.py                    # -> split column + reports\splits.md
+python scripts\stats.py
+```
+
+`review.py` never builds a page for the nudity class. In the page, press
+s / v / g / n / r / k (safe, violence, gore, nudity, reject, keep), then
+"Export CSV". Relabelled files move to the new class folder; rejects go to
+`data\interim\rejected\review\`.
+
+`split` values: `train`, `val`, `test`, and `train_unused` (train side of the
+split but left out by the training cap of 10,000 safe / 10,000 nudity; never
+used for val/test). Training uses `split == "train"` only. NPDI and
+UnsafeBench (except its gore folders) are test-only; anything near a
+prototype test image is test. Re-run `make_splits.py` after every review.
 
 ## Kaggle
 

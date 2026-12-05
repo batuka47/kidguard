@@ -10,8 +10,11 @@ RTX 5070 Ti) or Colab. Built by two university students in Mongolia.
 ### Classes and labels
 - Exactly four classes: `safe`, `nudity`, `violence`, `gore`.
 - Labels live in `data/metadata.csv` with columns:
-  `path,label,source,group_id,split,orig_label`
-  (`orig_label` = the dataset's own label folder, e.g. `porn`, `Safe__Sexual`).
+  `path,label,source,group_id,split,orig_label,subcat,collector`
+  (`orig_label` = the dataset's own label folder, e.g. `porn`, `Safe__Sexual`;
+  `subcat` = category folder of our own screenshots, e.g. `chat_social`;
+  `collector` = numbered collector subfolder, no label meaning; both empty
+  for public datasets).
 
 ### Data sourcing
 - NEVER scrape or download adult/explicit content from websites. Only use the

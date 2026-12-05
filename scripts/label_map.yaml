@@ -51,6 +51,18 @@ datasets:
     labels:
       "*": safe
 
+  # Our own phone screenshots (team Drive folder, raw/own_screenshots/ only).
+  # Category folder -> `subcat`, numbered subfolders -> `collector`.
+  # Excluded at download AND here: "эвгүйнүүд нь" (+ its "animated") and "арьснууд".
+  own:
+    sensitive: false
+    subcat_from_folders: true
+    labels:
+      "эвгүйнүүд нь": drop
+      animated: drop
+      "арьснууд": drop
+      "*": safe
+
   # Phase 1 prototype test screenshots (labels in prototype/test_labels.csv).
   # Test data only - never used for training.
   test_images_drive:

@@ -1,14 +1,14 @@
 # Dataset statistics
 
-From `data/metadata.csv`: 66956 images, 61851 groups, 0 rows with a missing file. Splits assigned: 0 of 66956.
+From `data/metadata.csv`: 68604 images, 63499 groups, 0 rows with a missing file. Splits assigned: 68604 of 68604.
 
 ## Images and groups per class
 
 | class | images | share | groups | images per group |
 |---|---|---|---|---|
-| safe | 36531 | 54.6% | 34006 | 1.07 |
-| nudity | 25901 | 38.7% | 25901 | 1.00 |
-| violence | 3572 | 5.3% | 992 | 3.60 |
+| safe | 38179 | 55.7% | 35654 | 1.07 |
+| nudity | 25901 | 37.8% | 25901 | 1.00 |
+| violence | 3572 | 5.2% | 992 | 3.60 |
 | gore | 952 | 1.4% | 952 | 1.00 |
 
 ## Images per source
@@ -17,20 +17,21 @@ From `data/metadata.csv`: 66956 images, 61851 groups, 0 rows with a missing file
 |---|---|
 | adult_content | 17960 |
 | nsfw_detect | 27372 |
+| own | 1648 |
 | rico | 7526 |
 | rlvs | 7071 |
 | unsafebench | 7027 |
-| **total** | 66956 |
+| **total** | 68604 |
 
 ## Class x source
 
-| class | adult_content | nsfw_detect | rico | rlvs | unsafebench | total |
-|---|---|---|---|---|---|---|
-| safe | 9054 | 11031 | 7526 | 3499 | 5421 | 36531 |
-| nudity | 8906 | 16341 | 0 | 0 | 654 | 25901 |
-| violence | 0 | 0 | 0 | 3572 | 0 | 3572 |
-| gore | 0 | 0 | 0 | 0 | 952 | 952 |
-| **total** | 17960 | 27372 | 7526 | 7071 | 7027 | 66956 |
+| class | adult_content | nsfw_detect | own | rico | rlvs | unsafebench | total |
+|---|---|---|---|---|---|---|---|
+| safe | 9054 | 11031 | 1648 | 7526 | 3499 | 5421 | 38179 |
+| nudity | 8906 | 16341 | 0 | 0 | 0 | 654 | 25901 |
+| violence | 0 | 0 | 0 | 0 | 3572 | 0 | 3572 |
+| gore | 0 | 0 | 0 | 0 | 0 | 952 | 952 |
+| **total** | 17960 | 27372 | 1648 | 7526 | 7071 | 7027 | 68604 |
 
 ## Class x original label
 
@@ -49,9 +50,16 @@ From `data/metadata.csv`: 66956 images, 61851 groups, 0 rows with a missing file
 | safe | unsafebench:Safe__Violence | 463 |
 | safe | unsafebench:Safe__Spam | 438 |
 | safe | unsafebench:Safe__Public_and_personal_health | 434 |
+| safe | own:video_apps | 409 |
+| safe | own:games | 407 |
 | safe | unsafebench:Safe__Illegal_activity | 345 |
 | safe | unsafebench:Safe__Sexual | 335 |
 | safe | unsafebench:Safe__Political | 296 |
+| safe | own:chat_social | 292 |
+| safe | own:hard_safe | 246 |
+| safe | own:school_apps | 120 |
+| safe | own:home_settings | 100 |
+| safe | own:animated hard safe | 74 |
 | nudity | adult_content:2 | 8906 |
 | nudity | nsfw_detect:porn | 5539 |
 | nudity | nsfw_detect:hentai | 5404 |
@@ -60,3 +68,15 @@ From `data/metadata.csv`: 66956 images, 61851 groups, 0 rows with a missing file
 | violence | rlvs:Violence | 3572 |
 | gore | unsafebench:Unsafe__Shocking | 581 |
 | gore | unsafebench:Unsafe__Violence | 371 |
+
+## Own screenshots per subcat
+
+| source | subcat | collector | label | images | test | train | val |
+|---|---|---|---|---|---|---|---|
+| own | animated hard safe | - | safe | 74 | 8 | 59 | 7 |
+| own | chat_social | - | safe | 292 | 29 | 234 | 29 |
+| own | games | - | safe | 407 | 42 | 323 | 42 |
+| own | hard_safe | - | safe | 246 | 26 | 196 | 24 |
+| own | home_settings | - | safe | 100 | 10 | 80 | 10 |
+| own | school_apps | - | safe | 120 | 11 | 98 | 11 |
+| own | video_apps | - | safe | 409 | 42 | 326 | 41 |

@@ -45,7 +45,11 @@ SOURCES = {
     "adult_content": "zip supplied by the data keeper (no README in the archive)",
     "npdi": "NPDI Pornography database (authors' agreement required)",
     "fs_lspd": "FS-LSPD (authors' agreement required)",
+    "own": "team Google Drive folder, raw/own_screenshots/ only (link passed with --url, not stored)",
 }
+
+OWN_PREFIX = "raw/own_screenshots/"
+OWN_EXCLUDE = ("эвгүйнүүд нь", "арьснууд")  # never downloaded (data keeper's decision)
 
 MANUAL = {
     "adult_content": """\
@@ -355,6 +359,88 @@ def cmd_unsafebench(args) -> None:
     print(f"done: {info['files']} images, {info['bytes'] / 1e9:.2f} GB in {d} (labels in _meta.csv)")
 
 
+# --- own screenshots (team Google Drive folder) ------------------------------------
+def looks_like_image(data: bytes) -> bool:
+    return image_ext(data) != ".bin"
+
+
+def cmd_own(args) -> None:
+    import gdown
+    import requests
+
+    d = args.root / "own"
+    if not args.url:
+        print("own: pass the team Drive folder link, e.g.\n"
+              '  python scripts/download.py own --url "https://drive.google.com/drive/folders/<id>" --dry-run\n'
+              f"Only {OWN_PREFIX} is downloaded; excluded: {', '.join(OWN_EXCLUDE)}.")
+        return
+    if already_done(d, args):
+        return
+    listing = gdown.download_folder(url=args.url, output=str(d), quiet=True, use_cookies=False,
+                                    skip_download=True)
+    base = str(d).replace("\\", "/").rstrip("/") + "/"
+    chosen, skipped = [], Counter()
+    for it in listing:
+        relpath = it.local_path.replace("\\", "/")
+        relpath = relpath[len(base):] if relpath.startswith(base) else relpath
+        if not relpath.startswith(OWN_PREFIX):
+            skipped["outside raw/own_screenshots/ (not downloaded)"] += 1
+            continue
+        sub = relpath[len(OWN_PREFIX):]
+        if any(part in OWN_EXCLUDE for part in sub.split("/")[:-1]):
+            skipped["excluded folder (not downloaded)"] += 1
+            continue
+        chosen.append((it.id, sub))
+    per_folder = Counter(s.rsplit("/", 1)[0] if "/" in s else "(top)" for _, s in chosen)
+    print(f"listed {len(listing)} files; selected {len(chosen)}")
+    for k, v in sorted(skipped.items()):
+        print(f"  skipped: {k:44s} {v}")
+    for k, v in sorted(per_folder.items()):
+        print(f"  {v:6d}  {k}")
+    todo = [(fid, s) for fid, s in chosen if not ((d / s).is_file() and (d / s).stat().st_size > 0)]
+    print(f"already here {len(chosen) - len(todo)}; to download {len(todo)}")
+    if args.dry_run:
+        return
+
+    local = threading.local()
+
+    def fetch(job) -> str:
+        fid, sub = job
+        if not hasattr(local, "s"):
+            local.s = requests.Session()
+        target = d / sub
+        target.parent.mkdir(parents=True, exist_ok=True)
+        for attempt in range(5):
+            try:
+                r = local.s.get("https://drive.usercontent.google.com/download",
+                                params={"id": fid, "export": "download", "confirm": "t"}, timeout=120)
+                if r.status_code == 200 and looks_like_image(r.content):
+                    tmp = target.with_name(target.name + ".part")
+                    tmp.write_bytes(r.content)
+                    os.replace(tmp, target)
+                    return "downloaded"
+                if r.status_code == 200:
+                    return "not an image (skipped)"
+            except requests.RequestException:
+                pass
+            time.sleep(5 * (attempt + 1))
+        return "failed after retries"
+
+    c: Counter[str] = Counter()
+    with ThreadPoolExecutor(4) as pool:
+        for i, fut in enumerate(as_completed(pool.submit(fetch, j) for j in todo), 1):
+            c[fut.result()] += 1
+            if i % 250 == 0:
+                print(f"  {i}/{len(todo)} ({dict(c)})", flush=True)
+    print_counts(c)
+    have = sum(1 for _, s in chosen if (d / s).is_file())
+    if have == len(chosen):
+        info = write_marker(d, "own", selected=len(chosen))
+        print(f"done: {info['files']} files, {info['bytes'] / 1e9:.2f} GB in {d}")
+    else:
+        print(f"incomplete: {have} of {len(chosen)} present; run again to resume")
+
+
 # --- manual datasets ------------------------------------------------------------
 def cmd_manual(name: str, args) -> None:
     d = args.root / name
@@ -404,6 +490,7 @@ def cmd_status(args) -> None:
 
 # --- CLI -----------------------------------------------------------------------------
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Mongolian folder names
     ap = argparse.ArgumentParser(description="Download or place KidGuard datasets into data/raw/<name>/.")
     ap.add_argument("--root", type=Path, default=RAW)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -421,6 +508,8 @@ def main() -> int:
     p.add_argument("--workers", type=int, default=8)
     add("nsfw_detect", cmd_nsfw_detect, "deepghs/nsfw_detect (gated) - data keeper only")
     add("unsafebench", cmd_unsafebench, "yiting/UnsafeBench (gated) - data keeper only")
+    p = add("own", cmd_own, "own phone screenshots from the team Drive folder (raw/own_screenshots/ only)")
+    p.add_argument("--url", help="team Drive folder link (not stored in the repo)")
     for name in MANUAL:
         p = add(name, lambda a, n=name: cmd_manual(n, a), f"{name}: manual; --from-zip to place the archive")
         p.add_argument("--from-zip", help="path to the archive you downloaded")

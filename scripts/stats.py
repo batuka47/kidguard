@@ -67,6 +67,18 @@ def main() -> int:
     for (c, o), v in sorted(orig.items(), key=lambda x: (CLASSES.index(x[0][0]), -x[1])):
         lines.append(f"| {c} | {o} | {v} |")
     lines.append("")
+    sub = Counter((r["source"], r["subcat"], r["collector"] or "-", r["label"]) for r in rows if r["subcat"])
+    if sub:
+        splits = sorted({r["split"] or "(none)" for r in rows if r["subcat"]})
+        by_split = Counter((r["source"], r["subcat"], r["collector"] or "-", r["split"] or "(none)")
+                           for r in rows if r["subcat"])
+        lines += ["## Own screenshots per subcat", "",
+                  "| source | subcat | collector | label | images | " + " | ".join(splits) + " |",
+                  "|---" * (5 + len(splits)) + "|"]
+        for (s, sc, col, lab), v in sorted(sub.items()):
+            lines.append(f"| {s} | {sc} | {col} | {lab} | {v} | "
+                         + " | ".join(str(by_split[(s, sc, col, sp)]) for sp in splits) + " |")
+        lines.append("")
 
     print("\n".join(lines))
     if not args.dry_run:

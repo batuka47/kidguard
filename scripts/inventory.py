@@ -64,6 +64,9 @@ def scan(d: Path):
 
 
 def main() -> int:
+    import sys
+
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Mongolian folder names
     ap = argparse.ArgumentParser(description="Inventory of data/raw/ (file names and counts only).")
     ap.add_argument("--root", type=Path, default=Path("data/raw"))
     ap.add_argument("--label-map", type=Path, default=Path("scripts/label_map.yaml"))

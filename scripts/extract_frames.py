@@ -118,10 +118,18 @@ def main() -> int:
     ap.add_argument("--trim", type=float, default=0.10, help="skip this fraction at start and end")
     ap.add_argument("--quality", type=int, default=92)
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    ap.add_argument("--reimport", action="store_true",
+                    help="re-extract datasets that already have rows in metadata.csv (would bring back "
+                         "frames that clean_basic/dedup removed)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
     label_map = load_label_map()
+    already = {r["source"] for r in read_metadata()}
+    if not args.reimport:
+        for name in sorted(already & set(label_map)):
+            print(f"  - {name}: already in metadata.csv; skipped (use --reimport to force)")
+        label_map = {k: v for k, v in label_map.items() if k not in already}
     tasks, skipped = find_videos(args.raw, label_map, args.datasets)
     opts = {"out": str(args.out), "rate": args.rate, "max_frames": args.max_frames, "trim": args.trim,
             "quality": args.quality, "dry_run": args.dry_run}

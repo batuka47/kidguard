@@ -10,9 +10,16 @@ from pathlib import Path
 
 import yaml
 
+try:  # folder names can be Mongolian; Windows consoles default to cp1252
+    import sys
+
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except (AttributeError, ValueError):
+    pass
+
 CLASSES = ("safe", "nudity", "violence", "gore")
 METADATA = Path("data/metadata.csv")
-COLUMNS = ["path", "label", "source", "group_id", "split", "orig_label"]
+COLUMNS = ["path", "label", "source", "group_id", "split", "orig_label", "subcat", "collector"]
 IMAGES = Path("data/interim/images")
 REJECTED = Path("data/interim/rejected")
 BACKUPS = Path("data/interim/metadata_backups")
