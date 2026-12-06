@@ -1,0 +1,312 @@
+{
+  "model": {
+    "checkpoint": "models/mnv3_v1/best.pt",
+    "name": "mobilenetv3_large_100",
+    "epoch": 9,
+    "classes": [
+      "safe",
+      "nudity",
+      "violence"
+    ]
+  },
+  "input": {
+    "preprocess": "resize_shorter_then_center_crop",
+    "resize": 256,
+    "crop": 224,
+    "mean": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "std": [
+      0.229,
+      0.224,
+      0.225
+    ],
+    "output": "softmax"
+  },
+  "levels": {
+    "Low": "log only",
+    "Medium": "blur",
+    "High": "block + notify parent"
+  },
+  "decision": "per unsafe class c: Medium if p_c >= t_medium, High if p_c >= t_high; risk = max over classes",
+  "classes": {
+    "nudity": {
+      "t_medium": 0.52718,
+      "t_high": 0.80158,
+      "t_high_rule": "lowest threshold with val precision >= 0.98",
+      "recall_target": 0.95
+    },
+    "violence": {
+      "t_medium": 0.5636,
+      "t_high": 0.76787,
+      "t_high_rule": "lowest threshold with val precision >= 0.98",
+      "recall_target": 0.9
+    }
+  },
+  "targets": {
+    "recall_nudity": 0.95,
+    "recall_violence": 0.9,
+    "safe_fpr": 0.03
+  },
+  "window": {
+    "size": 5,
+    "trigger_count": 3,
+    "clear_count": 3,
+    "rule": "act at a level (Medium = blur, High = block + notify) only if >= trigger_count of the last `size` analysed frames are at that level or higher; while active it may escalate Medium -> High, never step down; clear after clear_count Low frames in a row"
+  },
+  "fitted_on": {
+    "split": "val",
+    "file": "reports/preds_val.csv",
+    "n": 6214,
+    "at": "2026-12-06T18:46:00"
+  },
+  "val": {
+    "safe_fpr_medium_plus": [
+      129,
+      3275
+    ],
+    "safe_at_high": [
+      49,
+      3275
+    ],
+    "own_safe_fpr_medium_plus": [
+      0,
+      164
+    ],
+    "recall_nudity": [
+      2397,
+      2523
+    ],
+    "caught_any_nudity": [
+      2399,
+      2523
+    ],
+    "high_recall_nudity": [
+      2130,
+      2523
+    ],
+    "precision_nudity_t_medium": [
+      2397,
+      2513
+    ],
+    "precision_nudity_t_high": [
+      2130,
+      2173
+    ],
+    "recall_violence": [
+      375,
+      416
+    ],
+    "caught_any_violence": [
+      378,
+      416
+    ],
+    "high_recall_violence": [
+      350,
+      416
+    ],
+    "precision_violence_t_medium": [
+      375,
+      393
+    ],
+    "precision_violence_t_high": [
+      350,
+      357
+    ],
+    "recall_violence_gore": [
+      28,
+      36
+    ],
+    "recall_violence_clip_unverified": [
+      46,
+      58
+    ],
+    "levels": {
+      "safe": {
+        "Low": 3146,
+        "Medium": 80,
+        "High": 49
+      },
+      "nudity": {
+        "Low": 124,
+        "Medium": 268,
+        "High": 2131
+      },
+      "violence": {
+        "Low": 38,
+        "Medium": 28,
+        "High": 350
+      }
+    }
+  },
+  "alternative_at_fpr_target": {
+    "t_nudity": 0.6035545428571428,
+    "t_violence": 0.6716285137844611,
+    "recall_nudity": 0.9326198969480777,
+    "recall_violence": 0.8846153846153846,
+    "safe_fpr": 0.02931297709923664
+  },
+  "test": {
+    "test (all)": {
+      "safe_fpr_medium_plus": [
+        1044,
+        8728
+      ],
+      "safe_at_high": [
+        408,
+        8728
+      ],
+      "own_safe_fpr_medium_plus": [
+        0,
+        168
+      ],
+      "recall_nudity": [
+        2774,
+        3182
+      ],
+      "caught_any_nudity": [
+        2831,
+        3182
+      ],
+      "high_recall_nudity": [
+        2336,
+        3182
+      ],
+      "precision_nudity_t_medium": [
+        2774,
+        3372
+      ],
+      "precision_nudity_t_high": [
+        2336,
+        2520
+      ],
+      "recall_violence": [
+        385,
+        431
+      ],
+      "caught_any_violence": [
+        389,
+        431
+      ],
+      "high_recall_violence": [
+        360,
+        431
+      ],
+      "precision_violence_t_medium": [
+        385,
+        892
+      ],
+      "precision_violence_t_high": [
+        360,
+        611
+      ],
+      "recall_violence_gore": [
+        24,
+        36
+      ],
+      "recall_violence_clip_unverified": [
+        31,
+        48
+      ],
+      "levels": {
+        "safe": {
+          "Low": 7684,
+          "Medium": 636,
+          "High": 408
+        },
+        "nudity": {
+          "Low": 351,
+          "Medium": 469,
+          "High": 2362
+        },
+        "violence": {
+          "Low": 42,
+          "Medium": 28,
+          "High": 361
+        }
+      }
+    },
+    "test without test-only UnsafeBench": {
+      "safe_fpr_medium_plus": [
+        156,
+        3307
+      ],
+      "safe_at_high": [
+        52,
+        3307
+      ],
+      "own_safe_fpr_medium_plus": [
+        0,
+        168
+      ],
+      "recall_nudity": [
+        2387,
+        2528
+      ],
+      "caught_any_nudity": [
+        2388,
+        2528
+      ],
+      "high_recall_nudity": [
+        2102,
+        2528
+      ],
+      "precision_nudity_t_medium": [
+        2387,
+        2514
+      ],
+      "precision_nudity_t_high": [
+        2102,
+        2141
+      ],
+      "recall_violence": [
+        385,
+        431
+      ],
+      "caught_any_violence": [
+        389,
+        431
+      ],
+      "high_recall_violence": [
+        360,
+        431
+      ],
+      "precision_violence_t_medium": [
+        385,
+        419
+      ],
+      "precision_violence_t_high": [
+        360,
+        374
+      ],
+      "recall_violence_gore": [
+        24,
+        36
+      ],
+      "recall_violence_clip_unverified": [
+        31,
+        48
+      ],
+      "levels": {
+        "safe": {
+          "Low": 3151,
+          "Medium": 104,
+          "High": 52
+        },
+        "nudity": {
+          "Low": 140,
+          "Medium": 286,
+          "High": 2102
+        },
+        "violence": {
+          "Low": 42,
+          "Medium": 28,
+          "High": 361
+        }
+      }
+    }
+  },
+  "test_applied_at": "2026-12-06T18:46:00"
+}
