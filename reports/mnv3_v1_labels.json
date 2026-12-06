@@ -1,0 +1,103 @@
+{
+  "model": {
+    "run": "mnv3_v1",
+    "architecture": "mobilenetv3_large_100",
+    "epoch": 9,
+    "checkpoint": "models/mnv3_v1/best.pt",
+    "exported": "2026-12-06T21:09:17",
+    "opset": 17
+  },
+  "files": {
+    "fp32": "model_fp32.onnx",
+    "int8_dynamic": "model_int8_dynamic.onnx",
+    "int8_static": "model_int8_static.onnx"
+  },
+  "recommended": "model_fp32.onnx",
+  "verification": {
+    "fp32": {
+      "risk_level_agreement_vs_pytorch": 0.9996,
+      "argmax_agreement_vs_pytorch": 0.9995
+    },
+    "int8_dynamic": {
+      "risk_level_agreement_vs_pytorch": 0.6214,
+      "argmax_agreement_vs_pytorch": 0.719
+    },
+    "int8_static": {
+      "risk_level_agreement_vs_pytorch": 0.879,
+      "argmax_agreement_vs_pytorch": 0.9364
+    },
+    "images": 9647,
+    "split": "test"
+  },
+  "classes": [
+    "safe",
+    "nudity",
+    "violence"
+  ],
+  "input": {
+    "name": "input",
+    "shape": [
+      "batch",
+      3,
+      224,
+      224
+    ],
+    "dtype": "float32",
+    "layout": "NCHW",
+    "color": "RGB"
+  },
+  "output": {
+    "name": "probs",
+    "meaning": "softmax probabilities, one per class in `classes` order"
+  },
+  "preprocessing": {
+    "steps": [
+      "decode the screenshot as RGB (drop alpha)",
+      "resize so the SHORTER side is 256 px, keep the aspect ratio (bilinear, antialiased); longer side = floor(256 * long / short)",
+      "center crop 224 x 224 (offsets round((side - 224) / 2))",
+      "scale pixel values to [0, 1]",
+      "normalize per channel: (x - mean) / std",
+      "HWC -> CHW, add the batch dimension"
+    ],
+    "resize_shorter_side": 256,
+    "center_crop": 224,
+    "mean": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "std": [
+      0.229,
+      0.224,
+      0.225
+    ]
+  },
+  "levels": {
+    "Low": "log only",
+    "Medium": "blur",
+    "High": "block + notify parent"
+  },
+  "decision": "per unsafe class c: Medium if probs[c] >= t_medium, High if probs[c] >= t_high; frame level = max over the unsafe classes",
+  "thresholds": {
+    "nudity": {
+      "t_medium": 0.52718,
+      "t_high": 0.80158
+    },
+    "violence": {
+      "t_medium": 0.5636,
+      "t_high": 0.76787
+    }
+  },
+  "window": {
+    "size": 5,
+    "trigger_count": 3,
+    "clear_count": 3,
+    "rule": "act at a level (Medium = blur, High = block + notify) only if >= trigger_count of the last `size` analysed frames are at that level or higher; while active it may escalate Medium -> High, never step down; clear after clear_count Low frames in a row"
+  },
+  "fitted_on": {
+    "split": "val",
+    "file": "reports/preds_val.csv",
+    "n": 6214,
+    "at": "2026-12-06T18:46:00"
+  }
+}

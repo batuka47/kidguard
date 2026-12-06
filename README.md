@@ -195,6 +195,20 @@ UnsafeBench (except its Violence/Shocking folders) are test-only; anything
 near a prototype test image is test. Violence is split per subtype, own
 screenshots per subcat. Re-run `make_splits.py` after every review.
 
+## ONNX export
+
+```powershell
+python training\export_onnx.py --run mnv3_v1              # -> models\mnv3_v1\export\ + reports\mnv3_v1_export.md
+python training\export_onnx.py --run mnv3_v1 --limit 500  # quick check on a random sample
+```
+
+Writes `model_fp32.onnx` (opset 17, output = softmax probabilities),
+`model_int8_dynamic.onnx`, `model_int8_static.onnx` (QDQ, calibrated on train
+images) and `labels.json` (classes, preprocessing, thresholds, 3-of-5 window,
+recommended file). The report compares every format with PyTorch on unseen
+test images, checks that plain PIL + numpy preprocessing gives the same
+result, and measures CPU latency.
+
 ## Kaggle
 
 Put your `kaggle.json` in `~/.kaggle/` (Windows: `C:\Users\<you>\.kaggle\`),

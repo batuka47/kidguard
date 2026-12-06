@@ -50,3 +50,4 @@ regex>=2025.10.22,<2026.11
 
 # --- Export (intermediate format; TFLite export is in requirements-export.txt)
 onnx>=1.23,<2
+onnxruntime>=1.32,<2      # verifies ONNX exports + int8 quantization (training/export_onnx.py)
