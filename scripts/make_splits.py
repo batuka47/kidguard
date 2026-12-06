@@ -6,10 +6,11 @@ removed (deletion stays in dedup.py at <= 5).
 
 Rules, in this order:
 1. Test-only: a unit that contains a test-only row goes to test as a whole.
-   Test-only rows: source npdi, and source unsafebench EXCEPT orig_label
-   Unsafe__Violence / Unsafe__Shocking (our only gore data, so it is trained on).
-   The rule uses orig_label, so a gore image relabelled to violence in review
-   keeps the same treatment.
+   Test-only rows (kg_common.is_test_only): source npdi, and the held-back
+   half of UnsafeBench (all categories except Unsafe__Violence/Unsafe__Shocking,
+   which are always trainable; the half is chosen by a hash of the group_id,
+   --unsafebench-train-fraction, default 0.5 since v2). The trainable half
+   goes through the normal split.
 2. Holdout: a unit within --link-dist of any image in prototype/test_images
    goes to test (the prototype test set must never be trained on).
 3. All other units: 80/10/10 by image count inside each stratum
@@ -18,10 +19,14 @@ Rules, in this order:
    fight and gore both land in train, val AND test). Units are ordered by
    sha1("<seed>:<first path of the unit>").
 4. Training cap: inside train, safe and nudity keep at most --cap rows each
-   (order sha1("<seed>:<path>")); every row with source=own or an own
-   hard-safe subcat is always kept. Rows left out get split=train_unused:
-   they stay on the train side (never val/test) and are not trained on.
-   Val and test keep their natural class mix.
+   (order sha1("<seed>:<path>")); every row with source own or unsafebench
+   or an own hard-safe subcat is always kept. Rows left out get
+   split=train_unused: they stay on the train side (never val/test) and are
+   not trained on. Val and test keep their natural class mix.
+5. Top-up (v2, error-driven): after the cap, up to TOPUP[label][group] more
+   rows of the groups the model confuses most come back from train_unused
+   (nsfw_detect drawings / neutral for safe, hentai for nudity). --no-topup
+   turns it off.
 
 Checks: no group_id and no <= --link-dist pair crosses sides (train_unused
 counts as train), every test-only/holdout row is in test, every own subcat
@@ -49,22 +54,19 @@ import numpy as np
 from PIL import Image
 
 from dedup import load_hashes
-from kg_common import CLASSES, read_metadata, write_metadata
+from functools import partial
+
+from kg_common import (CLASSES, SPLIT_SEED, UNSAFEBENCH_TRAIN_FRACTION, read_metadata, write_metadata)
+from kg_common import is_test_only as kg_is_test_only
 
 SPLITS = ("train", "train_unused", "val", "test")
-TRAINABLE_UNSAFEBENCH = {"Unsafe__Violence", "Unsafe__Shocking"}
 CAP_LABELS = ("safe", "nudity")
-KEEP_SOURCES = {"own"}
+KEEP_SOURCES = {"own", "unsafebench"}
 KEEP_SUBCATS = {"hard_safe", "animated hard safe"}
+# Phase 6 errors: drawings / neutral photos -> nudity (safe side), drawn nudity missed (nudity side).
+TOPUP = {"safe": {("nsfw_detect", "drawings"): 1500, ("nsfw_detect", "neutral"): 1500},
+         "nudity": {("nsfw_detect", "hentai"): 1500}}
 HOLDOUT_EXTS = {".png", ".jpg", ".jpeg", ".jfif", ".webp", ".avif", ".bmp"}
-
-
-def is_test_only(r: dict) -> bool:
-    if r["source"] == "npdi":
-        return True
-    if r["source"] == "unsafebench":
-        return r["orig_label"] not in TRAINABLE_UNSAFEBENCH
-    return False
 
 
 def rank(seed: int, key: str) -> str:
@@ -143,12 +145,16 @@ def main() -> int:
     ap.add_argument("--fractions", type=float, nargs=3, default=[0.8, 0.1, 0.1], metavar=("TRAIN", "VAL", "TEST"))
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--cap", type=int, default=10000, help="max train rows for safe and nudity (0 = no cap)")
+    ap.add_argument("--no-topup", action="store_true", help="skip the error-driven top-up after the cap")
+    ap.add_argument("--unsafebench-train-fraction", type=float, default=UNSAFEBENCH_TRAIN_FRACTION,
+                    help="share of the non-gore UnsafeBench images that may be trained on (rest: test-only)")
     ap.add_argument("--holdout", type=Path, nargs="*", default=[Path("prototype/test_images")])
     ap.add_argument("--cache", type=Path, default=Path("data/interim/hashes.parquet"))
     ap.add_argument("--report", type=Path, default=Path("reports/splits.md"))
     ap.add_argument("--workers", type=int, default=4, help="for hashing files missing from the cache")
     ap.add_argument("--dry-run", action="store_true", help="write neither metadata.csv nor the report")
     args = ap.parse_args()
+    is_test_only = partial(kg_is_test_only, fraction=args.unsafebench_train_fraction, seed=SPLIT_SEED)
     if not 0 <= args.link_dist <= 16:
         raise SystemExit("--link-dist must be 0..16")
     f_train, f_val, f_test = args.fractions
@@ -246,6 +252,16 @@ def main() -> int:
             for i in rest[room:]:
                 split[i] = "train_unused"
             capped[lab] = len(rest[room:])
+    topped = Counter()
+    if args.cap and not args.no_topup:
+        for lab, groups in TOPUP.items():
+            for (src, orig), extra in groups.items():
+                pool = sorted((i for i in range(n) if split[i] == "train_unused" and rows[i]["label"] == lab
+                               and rows[i]["source"] == src and rows[i]["orig_label"] == orig),
+                              key=lambda i: rank(args.seed, rows[i]["path"]))
+                for i in pool[:extra]:
+                    split[i] = "train"
+                topped[f"{lab} {src}:{orig}"] = len(pool[:extra])
 
     # --- checks ----------------------------------------------------------------
     side = ["train" if s.startswith("train") else s for s in split]
@@ -297,12 +313,15 @@ def main() -> int:
         "# Splits", "",
         f"Generated by `scripts/make_splits.py` (seed {args.seed}). Units = same group_id or phash distance "
         f"<= {args.link_dist} (grouping only). Fractions {f_train:.0%}/{f_val:.0%}/{f_test:.0%} by image count "
-        f"inside strata (label, source; own also per subcat, violence also per subtype). Test-only: npdi, unsafebench except "
-        f"{', '.join(sorted(TRAINABLE_UNSAFEBENCH))}. Holdout: units within {args.link_dist} of "
+        f"inside strata (label, source; own also per subcat, violence also per subtype). Test-only: npdi and "
+        f"{1 - args.unsafebench_train_fraction:.0%} of UnsafeBench outside Unsafe__Violence/Unsafe__Shocking "
+        f"(hash of group_id). Holdout: units within {args.link_dist} of "
         f"{', '.join(d.as_posix() for d in args.holdout)} ({len(hold)} images) go to test.", "",
-        f"Training cap: {', '.join(CAP_LABELS)} at {args.cap} train rows each (all source=own and "
-        f"{', '.join(sorted(KEEP_SUBCATS))} kept); the rest is `train_unused` (train side, not trained on). "
-        f"Val/test keep the natural distribution.", "",
+        f"Training cap: {', '.join(CAP_LABELS)} at {args.cap} train rows each (all of "
+        f"{', '.join(sorted(KEEP_SOURCES))} and {', '.join(sorted(KEEP_SUBCATS))} kept); the rest is `train_unused` "
+        f"(train side, not trained on). Top-up after the cap: "
+        + (", ".join(f"{k} +{v}" for k, v in topped.items()) if topped else "none")
+        + ". Val/test keep the natural distribution.", "",
         "## Per class", ""]
     lines += md_table(["class"] + list(SPLITS) + ["total"], split_rows(labels, cs))
     lines += ["## Per source", ""]
@@ -337,7 +356,8 @@ def main() -> int:
               f"- forced to test: test_only {forced['test_only']} images, holdout {forced['holdout']} images",
               f"- trainable rows pulled into test because their unit holds a test-only row: "
               + (", ".join(f"{lab}/{src} {v}" for (lab, src), v in pulled.most_common()) or "none"),
-              f"- training cap moved to train_unused: " + ", ".join(f"{k} {v}" for k, v in capped.items()), "",
+              f"- training cap moved to train_unused: " + ", ".join(f"{k} {v}" for k, v in capped.items()),
+              f"- top-up back into train: " + (", ".join(f"{k} {v}" for k, v in topped.items()) or "none"), "",
               f"- pending review (review_status=pending, no split): {len(pending)} "
               + (f"({', '.join(f'{k} {v}' for k, v in Counter(r['source'] for r in pending).items())})" if pending else ""),
               "",

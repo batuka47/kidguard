@@ -2,6 +2,7 @@
 
 import csv
 import fnmatch
+import hashlib
 import os
 import re
 import shutil
@@ -44,6 +45,23 @@ def lookup(labels: dict, folder: str) -> str | None:
         if any(ch in key for ch in "*?[") and fnmatch.fnmatchcase(folder, key):
             return cls
     return None
+
+
+SPLIT_SEED = 42
+TRAINABLE_UNSAFEBENCH = {"Unsafe__Violence", "Unsafe__Shocking"}  # old gore folders: always trainable
+# Data keeper, 2026-12-06 (v2): half of the other UnsafeBench images may be trained on; the other
+# half stays a test-only benchmark. Chosen by a hash of the group_id, so it never changes.
+UNSAFEBENCH_TRAIN_FRACTION = 0.5
+
+
+def is_test_only(r: dict, fraction: float = UNSAFEBENCH_TRAIN_FRACTION, seed: int = SPLIT_SEED) -> bool:
+    """True for rows that may only ever be in test (npdi; the held-back half of UnsafeBench)."""
+    if r["source"] == "npdi":
+        return True
+    if r["source"] == "unsafebench" and r["orig_label"] not in TRAINABLE_UNSAFEBENCH:
+        key = f"{seed}:unsafebench_half:{r['group_id'] or r['path']}".encode("utf-8")
+        return int(hashlib.sha1(key).hexdigest()[:8], 16) / 0xFFFFFFFF >= fraction
+    return False
 
 
 def subtype_for(entry: dict, folder: str, cls: str) -> str:

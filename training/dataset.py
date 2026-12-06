@@ -7,6 +7,9 @@ shown (CLAUDE.md).
 Transforms:
   train      RandomResizedCrop -> flip -> ColorJitter -> rotation -> JPEG
              re-compression -> occasional GaussianBlur -> mean/std
+  composite  (v2) with probability p the image is first pasted into a square
+             region of a train-split UI screenshot, then resized (no crop)
+             and augmented like train
   crop       Resize(256) + CenterCrop(224)          (val during training)
   letterbox  pad to square with black + Resize(224)  (extra eval at the end)
 """
@@ -52,6 +55,40 @@ class MetadataDataset(Dataset):
         return self.transform(img), self.targets[i]
 
 
+def paste_into_frame(img: Image.Image, frame: Image.Image, scale, rng=random) -> Image.Image:
+    """Screen composite: a random square region of a UI screenshot (side = the frame's shorter side,
+    like the center crop the app sees) with `img` pasted at a random size and position."""
+    w_f, h_f = frame.size
+    s = min(w_f, h_f)
+    top = rng.randint(0, h_f - s) if h_f > s else 0
+    left = rng.randint(0, w_f - s) if w_f > s else 0
+    square = frame.crop((left, top, left + s, top + s))
+    w, h = img.size
+    k = rng.uniform(*scale) * s / max(w, h)
+    nw, nh = max(1, min(s, round(w * k))), max(1, min(s, round(h * k)))
+    square.paste(img.resize((nw, nh), Image.BILINEAR), (rng.randint(0, s - nw), rng.randint(0, s - nh)))
+    return square
+
+
+class CompositeDataset(MetadataDataset):
+    """Training set where, with probability p, the image is pasted into a train-split UI screenshot
+    (paste_into_frame) and keeps its own label: teaches content INSIDE an app screen. Composites are
+    built in memory only and never saved."""
+
+    def __init__(self, rows, classes, transform, comp_transform, frame_paths: list[str], p: float, scale):
+        super().__init__(rows, classes, transform)
+        self.comp_transform, self.frames, self.p, self.scale = comp_transform, frame_paths, p, tuple(scale)
+
+    def __getitem__(self, i: int):
+        with Image.open(self.paths[i]) as im:
+            img = im.convert("RGB")
+        if self.frames and random.random() < self.p:
+            with Image.open(random.choice(self.frames)) as fr:
+                frame = fr.convert("RGB")
+            return self.comp_transform(paste_into_frame(img, frame, self.scale)), self.targets[i]
+        return self.transform(img), self.targets[i]
+
+
 class PadToSquare(torch.nn.Module):
     """Pad a CHW uint8 image with black to a centred square (letterbox)."""
 
@@ -71,6 +108,21 @@ def train_transform(cfg: dict, mean, std) -> v2.Compose:
     return v2.Compose([
         v2.ToImage(),
         v2.RandomResizedCrop(size, scale=tuple(a["rrc_scale"]), antialias=True),
+        v2.RandomHorizontalFlip(a["hflip"]),
+        v2.ColorJitter(*a["color_jitter"]),
+        v2.RandomRotation(a["rotation"]),
+        v2.JPEG(tuple(a["jpeg_quality"])),
+        v2.RandomApply([v2.GaussianBlur(kernel_size=5, sigma=tuple(a["blur_sigma"]))], p=a["blur_p"]),
+        *_finish(mean, std),
+    ])
+
+
+def composite_transform(cfg: dict, mean, std) -> v2.Compose:
+    """For screen composites: no RandomResizedCrop (it could cut the pasted content away)."""
+    a, size = cfg["augment"], cfg["model"]["img_size"]
+    return v2.Compose([
+        v2.ToImage(),
+        v2.Resize((size, size), antialias=True),
         v2.RandomHorizontalFlip(a["hflip"]),
         v2.ColorJitter(*a["color_jitter"]),
         v2.RandomRotation(a["rotation"]),

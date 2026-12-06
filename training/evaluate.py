@@ -47,16 +47,14 @@ from torchvision.transforms import v2  # noqa: E402
 
 from dataset import MetadataDataset, crop_transform, letterbox_transform, make_loader, read_rows  # noqa: E402
 
-TRAINABLE_UNSAFEBENCH = {"Unsafe__Violence", "Unsafe__Shocking"}  # same rule as scripts/make_splits.py
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from kg_common import is_test_only  # noqa: E402  (same rule as scripts/make_splits.py)
+
 FOLDER_CLASS = {"safe": "safe", "nudity": "nudity", "violence": "violence", "gore": "violence"}
 EXTS = {".png", ".jpg", ".jpeg", ".jfif", ".webp", ".bmp", ".avif"}
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 CLASS_COLOR = {"nudity": "#f47230", "violence": "#00b894"}
 VIEW_STYLE = ["-", "--"]
-
-
-def is_test_only(r: dict) -> bool:
-    return r["source"] == "npdi" or (r["source"] == "unsafebench" and r["orig_label"] not in TRAINABLE_UNSAFEBENCH)
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:

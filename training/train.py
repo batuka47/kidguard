@@ -46,7 +46,8 @@ import yaml  # noqa: E402
 from sklearn.metrics import confusion_matrix, f1_score
 from torch import nn
 
-from dataset import (MetadataDataset, crop_transform, letterbox_transform, make_loader, read_rows,
+from dataset import (CompositeDataset, MetadataDataset, composite_transform, crop_transform,  # noqa: E402
+                     letterbox_transform, make_loader, read_rows,
                      sample_per_class, train_transform)
 
 DEFAULT_CONFIG = Path(__file__).with_name("config.yaml")
@@ -287,6 +288,17 @@ def main() -> int:
     (run_dir / "slices.json").write_text(json.dumps(
         {name: {"train": int(train_masks[name].sum()), "val": int(val_masks[name].sum())} for name in val_masks},
         indent=2), encoding="utf-8")
+    if not args.resume:  # exactly which images this run trained / validated on (for fair comparisons later)
+        with (run_dir / "splits_used.csv").open("w", newline="", encoding="utf-8") as f:
+            wr = csv.writer(f)
+            wr.writerow(["path", "label", "split"])
+            wr.writerows([r["path"], r["label"], "train"] for r in train_rows)
+            wr.writerows([r["path"], r["label"], "val"] for r in val_rows)
+    comp = cfg.get("composite") or {}
+    frames = []
+    if float(comp.get("p", 0)) > 0:
+        frames = [r["path"] for r in read_rows(cfg["data"]["metadata"], cfg["data"]["train_split"], classes)
+                  if r["label"] == "safe" and r["source"] in set(comp.get("frame_sources", []))]
 
     mc = cfg["model"]
     model = timm.create_model(mc["name"], pretrained=bool(mc["pretrained"]) and not args.resume,
@@ -301,7 +313,11 @@ def main() -> int:
     mean, std = tuple(dc["mean"]), tuple(dc["std"])
     model.to(device, memory_format=cl)
 
-    train_ds = MetadataDataset(train_rows, classes, train_transform(cfg, mean, std))
+    if frames:
+        train_ds = CompositeDataset(train_rows, classes, train_transform(cfg, mean, std),
+                                    composite_transform(cfg, mean, std), frames, float(comp["p"]), comp["scale"])
+    else:
+        train_ds = MetadataDataset(train_rows, classes, train_transform(cfg, mean, std))
     val_ds = MetadataDataset(val_rows, classes, crop_transform(cfg, mean, std))
     train_loader = make_loader(train_ds, cfg, train=True, seed=seed)
     val_loader = make_loader(val_ds, cfg, train=False, seed=seed)
@@ -318,6 +334,8 @@ def main() -> int:
           + ", ".join(f"{c} {w[i]:.2f}" for i, c in enumerate(classes)))
     print("val slices: " + ", ".join(f"{k} n={int(v.sum())}" for k, v in val_masks.items()))
     print(f"model: {mc['name']} pretrained={mc['pretrained']}, mean {mean}, std {std}")
+    print(f"screen composites: p={comp.get('p', 0)}, scale {comp.get('scale')}, {len(frames)} train-split frames "
+          f"from {comp.get('frame_sources')}" if frames else "screen composites: off")
 
     # --- state / resume ---------------------------------------------------------------------------
     s1, s2 = int(cfg["train"]["stage1_epochs"]), int(cfg["train"]["stage2_epochs"])

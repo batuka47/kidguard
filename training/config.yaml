@@ -49,6 +49,11 @@ augment:                              # train only
   blur_p: 0.2
   blur_sigma: [0.1, 2.0]
 
+composite:                            # v2: screen-composite augmentation (0 = off, as in mnv3_v1)
+  p: 0.35                             # share of training images pasted into a UI screenshot
+  scale: [0.4, 0.95]                  # pasted image's longer side / screen width
+  frame_sources: [own, rico]          # safe screenshots of the TRAIN split only
+
 eval:
   resize: 256                         # val "crop": Resize(256) + CenterCrop(img_size)
                                       # final extra eval: letterbox (black pad to square + resize)

@@ -250,11 +250,12 @@ def main() -> int:
 
     vv = split_views("val", vrows, vy, vp)
     vv.pop("_masks")
-    plot_pr(vv, classes, Path("reports/pr_val.png"), "Precision-recall, val (center crop)", targets, th)
-    plot_pr(tviews, classes, Path("reports/pr_test.png"), "Precision-recall, test (center crop)", targets, th)
+    pr_val, pr_test = args.val.parent / "pr_val.png", args.test.parent / "pr_test.png"
+    plot_pr(vv, classes, pr_val, "Precision-recall, val (center crop)", targets, th)
+    plot_pr(tviews, classes, pr_test, "Precision-recall, test (center crop)", targets, th)
     print("\n".join(lines))
     print(f"Summary: thresholds {', '.join(f'{c} {t['t_medium']:.4f}/{t['t_high']:.4f}' for c, t in th.items())}; "
-          f"val safe FPR {fpr:.3f}; wrote {out}, {args.report}, reports/pr_val.png, reports/pr_test.png")
+          f"val safe FPR {fpr:.3f}; wrote {out}, {args.report}, {pr_val}, {pr_test}")
     return 0
 
 
