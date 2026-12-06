@@ -1,0 +1,66 @@
+# KidGuard Phase 5 training config.
+#   python training\train.py --smoke            # 200 images/class, 2 epochs
+#   python training\train.py --run-name <name>  # full run
+#   python training\train.py --run-name <name> --resume
+# Everything a run used is copied to models/<run_name>/config.yaml.
+
+seed: 42
+
+data:
+  metadata: data/metadata.csv
+  classes: [safe, nudity, violence]   # index order of the model outputs
+  train_split: train                  # train_unused is never used
+  val_split: val
+
+model:
+  name: mobilenetv3_large_100         # timm
+  pretrained: true                    # timm/mobilenetv3_large_100.ra_in1k (ImageNet-1k)
+  img_size: 224
+  drop_rate: 0.2                      # dropout before the classifier
+  head_init_std: 0.01                 # new 3-class head ~ N(0, 0.01); timm's default starts at loss ~6
+
+train:
+  batch_size: 128
+  stage1_epochs: 3                    # backbone frozen, head only
+  stage1_lr: 1.0e-3
+  stage2_epochs: 22                   # max; early stopping usually ends it sooner
+  stage2_lr: 1.0e-4                   # cosine decay to min_lr over stage 2
+  min_lr: 1.0e-6
+  unfreeze_blocks: 3                  # stage 2: last N of model.blocks + head
+  weight_decay: 0.05                  # AdamW; not applied to norm / bias
+  label_smoothing: 0.1
+  class_weights: sqrt_inverse         # sqrt_inverse | inverse | none (from train counts)
+  patience: 4                         # early stopping on val macro-F1, stage 2 only
+  amp: bf16                           # bf16 | off
+  channels_last: true
+
+loader:
+  num_workers: 12                     # measured: 8 -> 1105, 12 -> 1635, 15 -> 1422 img/s (data-bound; GPU ~6700)
+  prefetch_factor: 4
+  persistent_workers: true
+  pin_memory: true
+
+augment:                              # train only
+  rrc_scale: [0.5, 1.0]               # RandomResizedCrop scale
+  hflip: 0.5
+  color_jitter: [0.3, 0.3, 0.3]       # brightness, contrast, saturation
+  rotation: 10                        # degrees, +-
+  jpeg_quality: [40, 95]              # re-compress every image
+  blur_p: 0.2
+  blur_sigma: [0.1, 2.0]
+
+eval:
+  resize: 256                         # val "crop": Resize(256) + CenterCrop(img_size)
+                                      # final extra eval: letterbox (black pad to square + resize)
+
+smoke:
+  per_class: 200                      # random train images per class (seed)
+  stage1_epochs: 1
+  stage2_epochs: 1
+
+# Val recall on these subsets (metadata only). A list value = any of.
+slices:
+  violence_gore:            {label: violence, subtype: gore}
+  violence_clip_unverified: {label: violence, review_status: clip_unverified}
+  safe_own:                 {label: safe, source: own}
+  safe_hard_safe:           {label: safe, subcat: [hard_safe, animated hard safe]}
