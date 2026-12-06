@@ -4,17 +4,16 @@ Rules: PIL verify, RGB conversion, short side >= 128 px, grayscale std >= 5.0. K
 
 | class | verify_failed | not_rgb | too_small | single_colour | missing | keep | reencode (convert) | reencode (resize) | total |
 |---|---|---|---|---|---|---|---|---|---|
-| safe | 0 | 0 | 0 | 0 | 0 | 36531 | 0 | 1687 | 38218 |
+| safe | 0 | 0 | 0 | 0 | 0 | 38179 | 0 | 0 | 38179 |
 | nudity | 0 | 0 | 0 | 0 | 0 | 25901 | 0 | 0 | 25901 |
-| violence | 0 | 0 | 0 | 0 | 0 | 3572 | 0 | 0 | 3572 |
-| gore | 0 | 0 | 0 | 0 | 0 | 952 | 0 | 0 | 952 |
-| **total** | 0 | 0 | 0 | 0 | 0 | 66956 | 0 | 1687 | 68643 |
+| violence | 0 | 0 | 0 | 0 | 0 | 4181 | 1 | 152 | 4334 |
+| **total** | 0 | 0 | 0 | 0 | 0 | 68261 | 1 | 152 | 68414 |
 
 Rejected per source:
 
 - none
 
-metadata.csv: 68643 rows before, 68643 after (this run).
+metadata.csv: 68414 rows before, 68414 after (this run).
 
 ## All runs: files in data/interim/rejected/
 

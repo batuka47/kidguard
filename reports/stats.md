@@ -1,14 +1,14 @@
 # Dataset statistics
 
-From `data/metadata.csv`: 68257 images, 63152 groups, 0 rows with a missing file. Splits assigned: 68257 of 68257.
+From `data/metadata.csv`: 68414 images, 63309 groups, 0 rows with a missing file. Splits assigned: 68257 of 68414.
 
 ## Images and groups per class
 
 | class | images | share | groups | images per group |
 |---|---|---|---|---|
-| safe | 38179 | 55.9% | 35654 | 1.07 |
+| safe | 38179 | 55.8% | 35654 | 1.07 |
 | nudity | 25901 | 37.9% | 25901 | 1.00 |
-| violence | 4177 | 6.1% | 1597 | 2.62 |
+| violence | 4334 | 6.3% | 1754 | 2.47 |
 
 ## Images per source
 
@@ -17,19 +17,20 @@ From `data/metadata.csv`: 68257 images, 63152 groups, 0 rows with a missing file
 | adult_content | 17960 |
 | nsfw_detect | 27372 |
 | own | 1648 |
+| own_violence | 157 |
 | rico | 7526 |
 | rlvs | 7071 |
 | unsafebench | 6680 |
-| **total** | 68257 |
+| **total** | 68414 |
 
 ## Class x source
 
-| class | adult_content | nsfw_detect | own | rico | rlvs | unsafebench | total |
-|---|---|---|---|---|---|---|---|
-| safe | 9054 | 11031 | 1648 | 7526 | 3499 | 5421 | 38179 |
-| nudity | 8906 | 16341 | 0 | 0 | 0 | 654 | 25901 |
-| violence | 0 | 0 | 0 | 0 | 3572 | 605 | 4177 |
-| **total** | 17960 | 27372 | 1648 | 7526 | 7071 | 6680 | 68257 |
+| class | adult_content | nsfw_detect | own | own_violence | rico | rlvs | unsafebench | total |
+|---|---|---|---|---|---|---|---|---|
+| safe | 9054 | 11031 | 1648 | 0 | 7526 | 3499 | 5421 | 38179 |
+| nudity | 8906 | 16341 | 0 | 0 | 0 | 0 | 654 | 25901 |
+| violence | 0 | 0 | 0 | 157 | 0 | 3572 | 605 | 4334 |
+| **total** | 17960 | 27372 | 1648 | 157 | 7526 | 7071 | 6680 | 68414 |
 
 ## Class x original label
 
@@ -66,22 +67,23 @@ From `data/metadata.csv`: 68257 images, 63152 groups, 0 rows with a missing file
 | violence | rlvs:Violence | 3572 |
 | violence | unsafebench:Unsafe__Shocking | 323 |
 | violence | unsafebench:Unsafe__Violence | 282 |
+| violence | own_violence: | 157 |
 
 ## Violence by subtype x review status
 
-| subtype | clip_unverified | dataset label | manual | total |
-|---|---|---|---|---|
-| fight | 239 | 3572 | 11 | 3822 |
-| gore | 300 | 0 | 55 | 355 |
-| **total** | 539 | 3572 | 66 | 4177 |
+| subtype | clip_unverified | dataset label | manual | pending | total |
+|---|---|---|---|---|---|
+| fight | 239 | 3572 | 11 | 157 | 3979 |
+| gore | 300 | 0 | 55 | 0 | 355 |
+| **total** | 539 | 3572 | 66 | 157 | 4334 |
 
 ## Violence by subtype x source
 
-| subtype | rlvs | unsafebench | total |
-|---|---|---|---|
-| fight | 3572 | 250 | 3822 |
-| gore | 0 | 355 | 355 |
-| **total** | 3572 | 605 | 4177 |
+| subtype | own_violence | rlvs | unsafebench | total |
+|---|---|---|---|---|
+| fight | 157 | 3572 | 250 | 3979 |
+| gore | 0 | 0 | 355 | 355 |
+| **total** | 157 | 3572 | 605 | 4334 |
 
 ## Own screenshots per subcat
 

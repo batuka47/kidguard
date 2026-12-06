@@ -6,6 +6,7 @@
     python scripts/download.py nsfw_detect     # run by the data keeper (CLAUDE.md)
     python scripts/download.py unsafebench     # run by the data keeper (CLAUDE.md)
     python scripts/download.py adult_content --from-zip "Adult content dataset.zip" --dry-run
+    python scripts/download.py own_violence --url "<team Drive folder link>" --dry-run
     python scripts/download.py npdi            # prints manual instructions
 
 Every subcommand is resumable: a finished dataset gets data/raw/<name>/_COMPLETE.json
@@ -46,10 +47,17 @@ SOURCES = {
     "npdi": "NPDI Pornography database (authors' agreement required)",
     "fs_lspd": "FS-LSPD (authors' agreement required)",
     "own": "team Google Drive folder, raw/own_screenshots/ only (link passed with --url, not stored)",
+    "own_violence": "team Google Drive folder, top-level violence/ only (link passed with --url, not stored)",
 }
 
 OWN_PREFIX = "raw/own_screenshots/"
 OWN_EXCLUDE = ("эвгүйнүүд нь", "арьснууд")  # never downloaded (data keeper's decision)
+# Subsets of the team Drive folder: name -> (folder prefix inside the Drive folder, excluded subfolders).
+# Everything else in the Drive folder (safe/, bet/, drug/, ...) is never downloaded.
+DRIVE_SUBSETS = {
+    "own": (OWN_PREFIX, OWN_EXCLUDE),
+    "own_violence": ("violence/", ()),  # subfolders 0-4 kept (-> collector)
+}
 
 MANUAL = {
     "adult_content": """\
@@ -364,15 +372,16 @@ def looks_like_image(data: bytes) -> bool:
     return image_ext(data) != ".bin"
 
 
-def cmd_own(args) -> None:
+def cmd_drive(name: str, args) -> None:
     import gdown
     import requests
 
-    d = args.root / "own"
+    prefix, exclude = DRIVE_SUBSETS[name]
+    d = args.root / name
     if not args.url:
-        print("own: pass the team Drive folder link, e.g.\n"
-              '  python scripts/download.py own --url "https://drive.google.com/drive/folders/<id>" --dry-run\n'
-              f"Only {OWN_PREFIX} is downloaded; excluded: {', '.join(OWN_EXCLUDE)}.")
+        print(f"{name}: pass the team Drive folder link, e.g.\n"
+              f'  python scripts/download.py {name} --url "https://drive.google.com/drive/folders/<id>" --dry-run\n'
+              f"Only {prefix} is downloaded" + (f"; excluded: {', '.join(exclude)}." if exclude else "."))
         return
     if already_done(d, args):
         return
@@ -383,11 +392,11 @@ def cmd_own(args) -> None:
     for it in listing:
         relpath = it.local_path.replace("\\", "/")
         relpath = relpath[len(base):] if relpath.startswith(base) else relpath
-        if not relpath.startswith(OWN_PREFIX):
-            skipped["outside raw/own_screenshots/ (not downloaded)"] += 1
+        if not relpath.startswith(prefix):
+            skipped[f"outside {prefix} (not downloaded)"] += 1
             continue
-        sub = relpath[len(OWN_PREFIX):]
-        if any(part in OWN_EXCLUDE for part in sub.split("/")[:-1]):
+        sub = relpath[len(prefix):]
+        if any(part in exclude for part in sub.split("/")[:-1]):
             skipped["excluded folder (not downloaded)"] += 1
             continue
         chosen.append((it.id, sub))
@@ -435,7 +444,7 @@ def cmd_own(args) -> None:
     print_counts(c)
     have = sum(1 for _, s in chosen if (d / s).is_file())
     if have == len(chosen):
-        info = write_marker(d, "own", selected=len(chosen))
+        info = write_marker(d, name, selected=len(chosen))
         print(f"done: {info['files']} files, {info['bytes'] / 1e9:.2f} GB in {d}")
     else:
         print(f"incomplete: {have} of {len(chosen)} present; run again to resume")
@@ -508,8 +517,9 @@ def main() -> int:
     p.add_argument("--workers", type=int, default=8)
     add("nsfw_detect", cmd_nsfw_detect, "deepghs/nsfw_detect (gated) - data keeper only")
     add("unsafebench", cmd_unsafebench, "yiting/UnsafeBench (gated) - data keeper only")
-    p = add("own", cmd_own, "own phone screenshots from the team Drive folder (raw/own_screenshots/ only)")
-    p.add_argument("--url", help="team Drive folder link (not stored in the repo)")
+    for name, (prefix, _) in DRIVE_SUBSETS.items():
+        p = add(name, lambda a, n=name: cmd_drive(n, a), f"team Drive folder, {prefix} only")
+        p.add_argument("--url", help="team Drive folder link (not stored in the repo)")
     for name in MANUAL:
         p = add(name, lambda a, n=name: cmd_manual(n, a), f"{name}: manual; --from-zip to place the archive")
         p.add_argument("--from-zip", help="path to the archive you downloaded")

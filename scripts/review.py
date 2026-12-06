@@ -213,7 +213,8 @@ def build_page(items: list[dict], name: str, out_dir: Path, intro: str = "") -> 
     optionally tag (badge + filter), note (small text), preset (pre-selected label)."""
     if any(it["label"] == "nudity" or it.get("preset") == "nudity" for it in items):
         raise SystemExit("refusing to build a review page with nudity images (CLAUDE.md)")
-    data = [{"p": it["path"], "l": it["label"], "o": it.get("orig_label") or "", "s": it.get("split") or "",
+    data = [{"p": it["path"], "l": it["label"], "s": it.get("split") or "",
+             "o": it.get("orig_label") or (f"collector {it['collector']}" if it.get("collector") else it.get("source", "")),
              "name": Path(it["path"]).name, "tag": it.get("tag") or "", "note": it.get("note") or "",
              "preset": it.get("preset") or "",
              "src": quote(Path(os.path.relpath(it["path"], out_dir)).as_posix())} for it in items]

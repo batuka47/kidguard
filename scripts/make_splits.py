@@ -27,6 +27,9 @@ Checks: no group_id and no <= --link-dist pair crosses sides (train_unused
 counts as train), every test-only/holdout row is in test, every own subcat
 has train, val and test.
 
+Rows with review_status=pending (imported, not reviewed yet) get no split and
+take no part in the units: they are never trained on until reviewed.
+
 Reads metadata and phash values only (hash cache from dedup.py); never shows
 an image. Writes metadata.csv (with backup) and reports/splits.md.
 
@@ -160,10 +163,15 @@ def main() -> int:
     missing = [r["path"] for r in rows if not Path(r["path"]).is_file()]
     if missing:
         raise SystemExit(f"{len(missing)} metadata rows point to missing files (e.g. {missing[0]}); fix first")
+    h_all, cached = load_hashes([r["path"] for r in rows], args.cache, args.workers)  # cache keeps every row
+    is_pending = np.array([r["review_status"] == "pending" for r in rows], dtype=bool)
+    pending = [r for r, p in zip(rows, is_pending) if p]  # not reviewed yet: no split, never trained on
+    rows = [r for r, p in zip(rows, is_pending) if not p]
+    h = h_all[~is_pending]
     n = len(rows)
     paths = [r["path"] for r in rows]
-    h, cached = load_hashes(paths, args.cache, args.workers)
-    print(f"rows: {n}; hashes: {cached} cached, {n - cached} computed")
+    print(f"rows: {n} (+ {len(pending)} pending review, left without a split); hashes: {cached} cached, "
+          f"{len(h_all) - cached} computed")
 
     # --- units ---------------------------------------------------------------
     uf = UnionFind(n)
@@ -261,8 +269,11 @@ def main() -> int:
     for i, r in enumerate(rows):
         changed += r["split"] != split[i]
         r["split"] = split[i]
+    for r in pending:
+        changed += r["split"] != ""
+        r["split"] = ""
     if ok:
-        write_metadata(rows, args.dry_run)
+        write_metadata(rows + pending, args.dry_run)
 
     # --- report ------------------------------------------------------------------
     cs = Counter((r["label"], split[i]) for i, r in enumerate(rows))
@@ -327,6 +338,9 @@ def main() -> int:
               f"- trainable rows pulled into test because their unit holds a test-only row: "
               + (", ".join(f"{lab}/{src} {v}" for (lab, src), v in pulled.most_common()) or "none"),
               f"- training cap moved to train_unused: " + ", ".join(f"{k} {v}" for k, v in capped.items()), "",
+              f"- pending review (review_status=pending, no split): {len(pending)} "
+              + (f"({', '.join(f'{k} {v}' for k, v in Counter(r['source'] for r in pending).items())})" if pending else ""),
+              "",
               "## Leak checks", "",
               f"- group_ids on more than one side: {leak_groups}",
               f"- pairs <= {args.link_dist} on different sides: {leak_pairs}",

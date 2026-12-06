@@ -20,7 +20,8 @@ RTX 5070 Ti) or Colab. Built by two university students in Mongolia.
   `subtype` = `fight` / `gore` / `unknown` for violence rows (empty otherwise),
   so gore can still be reported separately;
   `review_status` = `manual` (a person decided), `clip_unverified` (CLIP
-  auto-label, not checked by a person) or empty (the dataset's own label);
+  auto-label, not checked by a person), `pending` (imported, waiting for
+  review: gets no split, never trained on) or empty (the dataset's own label);
   `split` = `train` / `train_unused` (capped out, never trained on) / `val` /
   `test`, written by `scripts/make_splits.py`).
 - Report metrics for `source=own`, for violence `subtype=gore`, and for

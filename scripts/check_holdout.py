@@ -2,11 +2,18 @@
 
 Compares the phash of every image in --holdout (default: the prototype test
 screenshots) with every image in metadata.csv (hashes from the dedup cache)
-and reports pairs at Hamming distance <= 5 (near-identical) and <= 8 (very
-similar). Report only: nothing is moved or changed. Images are never shown;
-nudity-class rows are listed by file name only (content-hash names).
+and reports pairs at Hamming distance <= 5 (near-identical) and <= --max-dist
+(very similar). Images are never shown; nudity-class rows are listed by file
+name only (content-hash names).
+
+By default it only reports. With --reject-sources, metadata rows from THOSE
+sources that are within --max-dist of any holdout image are moved to
+data/interim/rejected/holdout_leak/<class>/ and removed from metadata.csv
+(--dry-run first). Rows of other sources are never touched.
 
     python scripts/check_holdout.py
+    python scripts/check_holdout.py --reject-sources own_violence --dry-run
+    python scripts/check_holdout.py --reject-sources own_violence
 """
 
 import argparse
@@ -20,18 +27,20 @@ import pandas as pd
 from PIL import Image
 from tqdm import tqdm
 
-from kg_common import read_metadata
+from kg_common import move_to_rejected, read_metadata, write_metadata
 
 EXTS = {".png", ".jpg", ".jpeg", ".jfif", ".webp", ".avif", ".bmp"}
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Report near-duplicates between a held-out folder and metadata.csv.")
+    ap = argparse.ArgumentParser(description="Report (or reject) near-duplicates between a held-out folder and metadata.csv.")
     ap.add_argument("--holdout", type=Path, nargs="+", default=[Path("prototype/test_images")])
     ap.add_argument("--cache", type=Path, default=Path("data/interim/hashes.parquet"))
     ap.add_argument("--max-dist", type=int, default=8)
+    ap.add_argument("--reject-sources", nargs="*", default=[],
+                    help="move rows of these sources within --max-dist of a holdout image to rejected/holdout_leak/")
     ap.add_argument("--report", type=Path, default=Path("reports/holdout_check.md"))
-    ap.add_argument("--dry-run", action="store_true", help="print only, do not write the report")
+    ap.add_argument("--dry-run", action="store_true", help="move nothing, do not write the report")
     args = ap.parse_args()
 
     rows = read_metadata()
@@ -52,22 +61,36 @@ def main() -> int:
 
     by_dist = Counter(d for *_, d in pairs)
     near = [x for x in pairs if x[2] <= 5]
+    reject = {r["path"]: r for _, r, _ in pairs if r["source"] in set(args.reject_sources)}
     lines = ["# Holdout leak check", "",
              f"Holdout: {', '.join(d.as_posix() for d in args.holdout)} ({len(hold)} images) vs "
-             f"metadata.csv ({len(have)} images). Report only, nothing moved.", "",
+             f"metadata.csv ({len(have)} images).", "",
              f"Pairs at distance <= {args.max_dist}: {len(pairs)} (by distance: {dict(sorted(by_dist.items()))}); "
              f"<= 5: {len(near)}.", ""]
+    if args.reject_sources:
+        lines += [f"Rejected (sources {', '.join(args.reject_sources)}, distance <= {args.max_dist}): {len(reject)} "
+                  f"images moved to `data/interim/rejected/holdout_leak/` and removed from metadata.csv.", ""]
     if pairs:
-        lines += ["| holdout image | metadata image | label | source | subcat | distance |", "|---|---|---|---|---|---|"]
+        lines += ["| holdout image | metadata image | label | source | subcat | distance | action |",
+                  "|---|---|---|---|---|---|---|"]
         for p, r, d in sorted(pairs, key=lambda x: (x[2], str(x[0]))):
             lines.append(f"| `{p.as_posix()}` | `{Path(r['path']).name}` | {r['label']} | {r['source']} | "
-                         f"{r['subcat'] or '-'} | {d} |")
+                         f"{r['subcat'] or r['collector'] or '-'} | {d} | {'rejected' if r['path'] in reject else '-'} |")
     print("\n".join(lines))
+
+    if reject and not args.dry_run:
+        for path, r in reject.items():
+            move_to_rejected(Path(path), "holdout_leak", r["label"], dry_run=False)
+        write_metadata([r for r in rows if r["path"] not in reject], dry_run=False)
     if not args.dry_run:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    per_source = Counter(r["source"] for r in reject.values())
     print(f"Summary: {len(hold)} holdout images vs {len(have)} metadata images; {len(near)} pairs <= 5, "
-          f"{len(pairs)} pairs <= {args.max_dist}" + ("" if args.dry_run else f"; wrote {args.report}"))
+          f"{len(pairs)} pairs <= {args.max_dist}; "
+          + (f"{'would reject' if args.dry_run else 'rejected'} {len(reject)} rows {dict(per_source)}"
+             if args.reject_sources else "report only")
+          + ("" if args.dry_run else f"; wrote {args.report}"))
     return 0
 
 

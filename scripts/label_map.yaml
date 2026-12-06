@@ -73,6 +73,19 @@ datasets:
       "арьснууд": drop
       "*": safe
 
+  # Team's violent phone screenshots (team Drive folder, top-level violence/,
+  # subfolders 0-4 -> `collector`). Imported with review_status=pending: no
+  # split (never trained on) until reviewed with
+  #   python scripts/review.py --label violence --source own_violence
+  own_violence:
+    sensitive: false
+    subcat_from_folders: true
+    review_status: pending
+    labels:
+      "*": violence
+    subtypes:
+      "*": fight
+
   # Phase 1 prototype test screenshots (labels in prototype/test_labels.csv).
   # Test data only - never used for training.
   test_images_drive:

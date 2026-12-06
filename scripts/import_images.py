@@ -31,7 +31,7 @@ from kg_common import (IMAGES, load_label_map, lookup, read_metadata, rel, safe_
                        write_metadata)
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
-DEFAULT_DATASETS = ["nsfw_detect", "adult_content", "unsafebench", "rico", "own"]
+DEFAULT_DATASETS = ["nsfw_detect", "adult_content", "unsafebench", "rico", "own", "own_violence"]
 
 
 def folder_info(raw_ds: Path, dirpath: str, subcat_mode: bool) -> tuple[str, str, str, list[str]]:
@@ -130,7 +130,8 @@ def main() -> int:
             rows.append({"path": rel(dest), "label": cls, "source": name,
                          "group_id": f"{name}/{stem}", "split": "", "orig_label": folder,
                          "subcat": subcat, "collector": collector,
-                         "subtype": subtype_for(entry, folder, cls)})
+                         "subtype": subtype_for(entry, folder, cls),
+                         "review_status": entry.get("review_status", "")})
             report[name][f"-> {cls}"] += 1
             if subcat:
                 per_subcat[(name, subcat, collector)] += 1
