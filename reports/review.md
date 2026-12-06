@@ -32,3 +32,17 @@ Applied labels (class/subtype, review_status): violence/fight clip_unverified 23
 | unsafebench | Unsafe__Violence | gore | violence/gore | clip_auto | 25 |
 | unsafebench | Unsafe__Violence | gore | violence/gore | manual | 18 |
 
+## 2026-12-06 19:52 (review_violence_own_violence.csv)
+
+Decision rows 157 for 157 images; kept 60, relabel 92, drop 0, reject 5, held 0, skipped 0.
+
+By decider: manual: kept 60, relabel 92, reject 5.
+
+Applied labels (class/subtype, review_status): safe manual 92, violence/fight manual 56, violence/gore manual 4.
+Same class, subtype/review_status updated in place: 60 images.
+
+| source | original label | from | result | decided by | images |
+|---|---|---|---|---|---|
+| own_violence |  | violence | reject | manual | 5 |
+| own_violence |  | violence | safe (source=own, subcat=hard_safe, orig_label=violence) | manual | 92 |
+

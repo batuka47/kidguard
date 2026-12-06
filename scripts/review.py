@@ -8,8 +8,9 @@ from data/interim/images/, not copied. Open the page in a browser:
   - every image starts at its pre-selected label: its current label ("keep"),
     or a suggestion when the page was built with one (clip_autolabel.py)
   - click a button under an image, or select a tile and press
-    s safe, v violence, n nudity, r reject, k keep
-    (3 classes: gore was merged into violence on 2026-12-06)
+    s safe, v violence, g gore, n nudity, r reject, k keep
+    (3 classes: gore was merged into violence on 2026-12-06; "gore" saves
+    the image as violence with subtype gore, "violence" keeps subtype fight)
     (the next tile is selected automatically; arrow keys move)
   - click an image (or press Enter) to see it large; Esc closes
   - your choices are kept in the browser between visits
@@ -35,7 +36,7 @@ from urllib.parse import quote
 
 from kg_common import CLASSES, read_metadata
 
-OPTIONS = list(CLASSES) + ["reject"]
+OPTIONS = list(CLASSES) + ["gore", "reject"]  # gore = violence + subtype gore (apply_review.py)
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -43,7 +44,7 @@ PAGE = """<!doctype html>
 <title>Review __TITLE__</title>
 <style>
 :root{--bg:#1c1e22;--panel:#26292f;--text:#e9e9ea;--muted:#9da3ab;--line:#3a3f47;--focus:#5b9bff;
---safe:#3d9d64;--nudity:#a865c9;--violence:#d98a2b;--reject:#7b7f86;--tag:#3a6fd8}
+--safe:#3d9d64;--nudity:#a865c9;--violence:#d98a2b;--gore:#cf4444;--reject:#7b7f86;--tag:#3a6fd8}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,Segoe UI,sans-serif}
 header{position:sticky;top:0;z-index:2;background:var(--panel);border-bottom:1px solid var(--line);
@@ -79,7 +80,7 @@ align-items:center;justify-content:center;gap:10px;padding:16px}
   <select id="filter" aria-label="Show"></select>
   <button id="export">Export CSV</button>
   <button id="clear">Clear choices</button>
-  <div class="keys">keys: s safe · v violence · n nudity · r reject · k keep · arrows move · Enter large</div>
+  <div class="keys">keys: s safe · v violence · g gore (= violence, subtype gore) · n nudity · r reject · k keep · arrows move · Enter large</div>
   <p class="intro">__INTRO__</p>
 </header>
 <main class="grid" id="grid"></main>
@@ -88,7 +89,7 @@ align-items:center;justify-content:center;gap:10px;padding:16px}
 const ITEMS = __ITEMS__;
 const NAME = __NAME__;
 const OPTS = __OPTS__;
-const HOT = {s:"safe", n:"nudity", v:"violence", r:"reject"};
+const HOT = {s:"safe", n:"nudity", v:"violence", g:"gore", r:"reject"};
 const STORE = "kg_review_" + NAME;
 let dec = {};
 try { dec = JSON.parse(localStorage.getItem(STORE) || "{}") || {}; } catch (e) { dec = {}; }
@@ -167,7 +168,7 @@ function caption() {
   const it = ITEMS[cur], c = choice(cur);
   document.getElementById("bigcap").textContent = (cur + 1) + "/" + ITEMS.length + " · " + it.name + " · " + it.o +
     (it.tag ? " · " + it.tag : "") + (it.note ? " · " + it.note : "") +
-    " · now: " + c + (c === it.l ? " (keep)" : "") + " · s v n r k, arrows, Esc";
+    " · now: " + c + (c === it.l ? " (keep)" : "") + " · s v g n r k, arrows, Esc";
 }
 function showBig() { document.getElementById("bigimg").src = ITEMS[cur].src; caption(); }
 function openBig(i) { cur = i; bigOpen = true; document.getElementById("big").classList.add("open"); showBig(); }

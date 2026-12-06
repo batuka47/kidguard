@@ -30,6 +30,10 @@ sources):
   automatic X labels on the spot-check, NO automatic X decision is applied;
   they are written to data/interim/review/held_<source>_<X>.csv for review
   (python scripts/review.py --label <old> --from-csv <that file>).
+- --relabel-set "X:col=value,col=value": when an image is relabelled TO
+  class X, also set these columns (source, subcat, collector, orig_label).
+  own_violence review: "safe:source=own,subcat=hard_safe,orig_label=violence"
+  (game / cartoon fights become hard-safe own screenshots).
 Skipped and counted: paths not in metadata.csv, missing files, rows whose
 current label is not old_label (stale export), unknown labels, conflicts.
 
@@ -113,6 +117,25 @@ def parse_holds(items: list[str]) -> dict[str, int]:
     return holds
 
 
+SETTABLE = ("source", "subcat", "collector", "orig_label")
+
+
+def parse_sets(items: list[str]) -> dict[str, dict[str, str]]:
+    out = {}
+    for it in items or []:
+        lab, _, rest = it.partition(":")
+        if lab not in CLASSES or not rest:
+            raise SystemExit(f"--relabel-set expects 'CLASS:col=value,...' with CLASS in {CLASSES}, got '{it}'")
+        kv = {}
+        for pair in rest.split(","):
+            col, eq, val = pair.partition("=")
+            if col.strip() not in SETTABLE or not eq:
+                raise SystemExit(f"--relabel-set: column must be one of {SETTABLE}, got '{pair}'")
+            kv[col.strip()] = val.strip()
+        out[lab] = kv
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Apply review decisions (relabel / drop / reject) to metadata.csv.")
     ap.add_argument("--decisions", type=Path, nargs="+", required=True, help="decision CSV file(s)")
@@ -121,12 +144,15 @@ def main() -> int:
     ap.add_argument("--drop-reason", default="dropped", help="rejected/ subfolder for --drop-label")
     ap.add_argument("--hold-if-disagree", nargs="*", default=[], metavar="LABEL=N",
                     help="hold all automatic LABEL decisions if the spot-check disagrees with more than N")
+    ap.add_argument("--relabel-set", nargs="*", default=[], metavar="CLASS:col=value,...",
+                    help="extra columns to set on images relabelled to CLASS")
     ap.add_argument("--cache", type=Path, default=Path("data/interim/hashes.parquet"))
     ap.add_argument("--log-dir", type=Path, default=Path("data/interim/review"))
     ap.add_argument("--report", type=Path, default=Path("reports/review.md"))
     ap.add_argument("--dry-run", action="store_true", help="show what would happen, move and write nothing")
     args = ap.parse_args()
     holds = parse_holds(args.hold_if_disagree)
+    sets = parse_sets(args.relabel_set)
     drop = set(args.drop_label)
 
     decisions, total, conflicts, overlap = read_decisions(args.decisions)
@@ -164,6 +190,7 @@ def main() -> int:
             skipped[f"unknown label '{new}'"] += 1
             continue
         status = STATUS.get(who, f"{who}_unverified")
+        src_before, orig_before = r["source"], r["orig_label"]  # --relabel-set may change them
         if (who, new) in held_keys:
             held[(who, new)].append((path, old, new))
             act, dest, result = "held", None, f"{new} (held)"
@@ -183,6 +210,9 @@ def main() -> int:
                     if not args.dry_run:
                         r["subtype"], r["review_status"] = sub, status
             else:
+                extra = sets.get(cls, {})
+                if extra:
+                    result += " (" + ", ".join(f"{k}={v}" for k, v in extra.items()) + ")"
                 dest = IMAGES / cls / Path(path).name
                 stem, k = dest.stem, 1
                 while dest.exists():
@@ -191,13 +221,13 @@ def main() -> int:
                 if not args.dry_run:
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     shutil.move(path, dest)
-                    r.update(label=cls, path=rel(dest), split="", subtype=sub, review_status=status)
+                    r.update(label=cls, path=rel(dest), split="", subtype=sub, review_status=status, **extra)
                 moved[path] = rel(dest)
                 act = "relabel"
         actions[act] += 1
         by_decider[(who, act)] += 1
         if act != "kept":
-            changes[(r["source"], r["orig_label"], old, result, who)] += 1
+            changes[(src_before, orig_before, old, result, who)] += 1
         if dest is not None:
             log.append({"path": path, "old_label": old, "new_label": new, "source": who,
                         "action": act, "new_path": rel(dest)})
