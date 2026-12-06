@@ -1,7 +1,8 @@
 """Dataset statistics from data/metadata.csv -> reports/stats.md.
 
 Images per class, per source, class x source, class x original label, number
-of groups (group_id) per class, and a check that every row's file exists.
+of groups (group_id) per class, violence by subtype (fight / gore / unknown)
+and review status, and a check that every row's file exists.
 Reads metadata only; never opens an image.
 
     python scripts/stats.py
@@ -64,9 +65,18 @@ def main() -> int:
                    lambda s, _: sum(v for (_, src), v in cs.items() if src == s), "source")
     lines += table("Class x source", classes, sources, lambda c, s: cs[(c, s)], "class")
     lines += ["## Class x original label", "", "| class | source:original label | images |", "|---|---|---|"]
-    for (c, o), v in sorted(orig.items(), key=lambda x: (CLASSES.index(x[0][0]), -x[1])):
+    for (c, o), v in sorted(orig.items(), key=lambda x: (CLASSES.index(x[0][0]) if x[0][0] in CLASSES else 99, -x[1])):
         lines.append(f"| {c} | {o} | {v} |")
     lines.append("")
+    vrows = [r for r in rows if r["label"] == "violence"]
+    if vrows:  # gore was merged into violence (2026-12-06); subtype keeps it reportable
+        st = Counter((r["subtype"] or "-", r["review_status"] or "dataset label") for r in vrows)
+        sts = sorted({k for _, k in st})
+        lines += table("Violence by subtype x review status", sorted({k for k, _ in st}), sts,
+                       lambda a, b: st[(a, b)], "subtype")
+        ss = Counter((r["subtype"] or "-", r["source"]) for r in vrows)
+        lines += table("Violence by subtype x source", sorted({k for k, _ in ss}), sorted({s for _, s in ss}),
+                       lambda a, b: ss[(a, b)], "subtype")
     sub = Counter((r["source"], r["subcat"], r["collector"] or "-", r["label"]) for r in rows if r["subcat"])
     if sub:
         splits = sorted({r["split"] or "(none)" for r in rows if r["subcat"]})

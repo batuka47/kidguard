@@ -28,7 +28,7 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from kg_common import CLASSES, move_to_rejected, read_metadata, write_metadata
+from kg_common import CLASSES, MERGED, move_to_rejected, read_metadata, write_metadata
 
 REASONS = ("verify_failed", "not_rgb", "too_small", "single_colour")
 
@@ -152,7 +152,7 @@ def main() -> int:
     lines += ["## All runs: files in data/interim/rejected/", "",
               "| class | " + " | ".join(REASONS) + " | total |", "|---" * (len(REASONS) + 2) + "|"]
     cum_tot = Counter()
-    for cls in CLASSES:
+    for cls in list(CLASSES) + list(MERGED):  # old class folders may still hold rejects
         c = Counter({r: sum(1 for f in (REJECTED / r / cls).glob("*") if f.is_file()) if (REJECTED / r / cls).is_dir() else 0
                      for r in REASONS})
         cum_tot.update(c)

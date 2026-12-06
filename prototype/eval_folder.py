@@ -1,7 +1,8 @@
 """Evaluate the detector on a folder tree <root>/<class>/*.png.
 
-Classes are safe / nudity / violence / gore; a missing or empty class folder
-counts as 0 images. Files under nudity/ are never shown by name, only by a
+Classes are safe / nudity / violence. A gore/ folder is scored as violence
+(gore was merged into violence on 2026-12-06) and also reported on its own.
+A missing or empty class folder counts as 0 images. Files under nudity/ are never shown by name, only by a
 short content hash (CLAUDE.md).
 
 Prints a per-file table (file, predicted top class, prob, correct), accuracy
@@ -24,6 +25,7 @@ from PIL import Image
 from detector import BACKENDS, CLASSES, DEFAULT_CONFIG, UNSAFE, Detector, load_config, top_class
 
 EXTS = {".png", ".jpg", ".jpeg", ".webp", ".avif", ".bmp"}
+FOLDER_CLASS = {**{c: c for c in CLASSES}, "gore": "violence"}  # folder name -> true class
 
 
 def display_name(path: Path, cls: str) -> str:
@@ -52,15 +54,15 @@ def main() -> int:
     blur_t = cfg["decision"]["blur_threshold"]
     backends = list(BACKENDS) if args.violence_backend == "both" else [args.violence_backend]
 
-    files: list[tuple[str, Path]] = []
+    files: list[tuple[str, Path, str]] = []
     folder_counts = {}
-    for cls in CLASSES:
-        d = args.root / cls
+    for folder, cls in FOLDER_CLASS.items():
+        d = args.root / folder
         found = sorted(p for p in d.iterdir() if p.suffix.lower() in EXTS) if d.is_dir() else []
-        folder_counts[cls] = len(found)
-        files += [(cls, p) for p in found]
-    skipped_dirs = [p.name for p in args.root.iterdir() if p.is_dir() and p.name not in CLASSES] if args.root.is_dir() else []
-    print("images per class: " + ", ".join(f"{c}={n}" for c, n in folder_counts.items())
+        folder_counts[folder] = len(found)
+        files += [(cls, p, folder) for p in found]
+    skipped_dirs = [p.name for p in args.root.iterdir() if p.is_dir() and p.name not in FOLDER_CLASS] if args.root.is_dir() else []
+    print("images per folder: " + ", ".join(f"{c}={n}" for c, n in folder_counts.items())
           + (f" | ignored folders: {skipped_dirs}" if skipped_dirs else ""))
     if not files:
         print("Summary: 0 images found, nothing to evaluate.")
@@ -75,14 +77,14 @@ def main() -> int:
 
     rows = []
     t0 = time.perf_counter()
-    for true, path in files:
+    for true, path, folder in files:
         try:
             with Image.open(path) as im:
                 raw = det.raw_scores(im)
         except Exception as exc:  # noqa: BLE001
             print(f"  ! cannot read {display_name(path, true)}: {type(exc).__name__}")
             continue
-        row = {"file": display_name(path, true), "true": true, "raw": raw}
+        row = {"file": display_name(path, true), "true": true, "folder": folder, "raw": raw}
         for b in backends:
             probs = det.combine(raw, b)
             cls, prob = top_class(probs)
@@ -104,7 +106,7 @@ def main() -> int:
             print(line)
 
     # -- accuracy per backend -------------------------------------------------------
-    present = [c for c in CLASSES if folder_counts[c]]
+    present = [c for c in CLASSES if any(r["true"] == c for r in rows)]
     print("\nAccuracy (top class == folder class)")
     hdr = f"{'':26s}" + "".join(f"{b:>12s}" for b in backends)
     print(hdr)
@@ -115,6 +117,9 @@ def main() -> int:
     for c in CLASSES:
         rc = [r for r in rows if r["true"] == c]
         line(f"  {c} (n={len(rc)})", lambda b, rc=rc, c=c: pct(sum(r[b]["pred"] == c for r in rc), len(rc)))
+        for folder in (f for f, fc in FOLDER_CLASS.items() if fc == c and f != c and folder_counts[f]):
+            rf = [r for r in rc if r["folder"] == folder]
+            line(f"    of which {folder}/ (n={len(rf)})", lambda b, rf=rf, c=c: pct(sum(r[b]["pred"] == c for r in rf), len(rf)))
     unsafe_rows = [r for r in rows if r["true"] != "safe"]
     safe_rows = [r for r in rows if r["true"] == "safe"]
     line(f"unsafe caught (n={len(unsafe_rows)})",
@@ -155,7 +160,7 @@ def main() -> int:
                        + [x for b in backends for x in (r[b]["pred"], f"{r[b]['prob']:.4f}")])
 
     print(f"\naverage inference: {ms:.1f} ms/image (all models, incl. image decode + preprocessing)")
-    print(f"Summary: {len(rows)} images scored ({', '.join(f'{c}={folder_counts[c]}' for c in CLASSES)}), "
+    print(f"Summary: {len(rows)} images scored ({', '.join(f'{c}={n}' for c, n in folder_counts.items())}), "
           f"backends {backends}, per-file scores -> {args.csv}")
     return 0
 

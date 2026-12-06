@@ -8,13 +8,23 @@ RTX 5070 Ti) or Colab. Built by two university students in Mongolia.
 ## PERMANENT RULES (apply in every session)
 
 ### Classes and labels
-- Exactly four classes: `safe`, `nudity`, `violence`, `gore`.
+- Exactly three classes: `safe`, `nudity`, `violence`.
+  `violence` = fights AND blood/gore (the former `gore` class was merged into
+  violence on 2026-12-06).
 - Labels live in `data/metadata.csv` with columns:
-  `path,label,source,group_id,split,orig_label,subcat,collector`
+  `path,label,source,group_id,split,orig_label,subcat,collector,subtype,review_status`
   (`orig_label` = the dataset's own label folder, e.g. `porn`, `Safe__Sexual`;
   `subcat` = category folder of our own screenshots, e.g. `chat_social`;
   `collector` = numbered collector subfolder, no label meaning; both empty
-  for public datasets).
+  for public datasets;
+  `subtype` = `fight` / `gore` / `unknown` for violence rows (empty otherwise),
+  so gore can still be reported separately;
+  `review_status` = `manual` (a person decided), `clip_unverified` (CLIP
+  auto-label, not checked by a person) or empty (the dataset's own label);
+  `split` = `train` / `train_unused` (capped out, never trained on) / `val` /
+  `test`, written by `scripts/make_splits.py`).
+- Report metrics for `source=own`, for violence `subtype=gore`, and for
+  `review_status=clip_unverified` separately.
 
 ### Data sourcing
 - NEVER scrape or download adult/explicit content from websites. Only use the

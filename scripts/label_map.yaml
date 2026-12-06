@@ -1,9 +1,13 @@
 # Original label -> KidGuard class.
 #
-# Our classes: safe, nudity, violence, gore. Use "drop" to exclude a folder.
+# Our classes: safe, nudity, violence (violence = fights AND blood/gore; gore
+# was merged into violence on 2026-12-06). Use "drop" to exclude a folder.
 # Keys are matched against the name of each label folder (a folder that
 # directly contains files) inside data/raw/<dataset>/. Glob patterns work;
 # "*" is the fallback for a dataset. Exact names win over patterns.
+#
+# subtypes: (optional) violence subtype per label folder: fight / gore /
+#           unknown. Violence folders without an entry get "unknown".
 #
 # sensitive: true  -> the dataset contains nudity. inventory.py never prints
 #                     descriptive file names from it (CLAUDE.md).
@@ -17,6 +21,8 @@ datasets:
     labels:
       Violence: violence
       NonViolence: safe
+    subtypes:
+      Violence: fight
 
   nsfw_detect:
     sensitive: true
@@ -39,10 +45,14 @@ datasets:
   unsafebench:
     sensitive: true
     # download.py exports images into "<safety_label>__<category>" folders.
+    # Unsafe__Violence / Unsafe__Shocking were reviewed on 2026-12-06 (CLIP
+    # pre-labels + manual review): "safe" ones and rejects were removed, the
+    # rest became violence with subtype fight/gore and review_status
+    # manual / clip_unverified. A --reimport would bring the removed ones back.
     labels:
       Unsafe__Sexual: nudity
-      Unsafe__Violence: gore
-      Unsafe__Shocking: gore
+      Unsafe__Violence: violence
+      Unsafe__Shocking: violence
       "Safe__*": safe
       "*": drop
 

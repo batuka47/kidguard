@@ -13,16 +13,17 @@ detector:
   violence_backend: vit     # vit | clip  (eval_folder.py can compare both)
   vit_violence_model: jaranohaal/vit-base-violence-detection
   # The checkpoint has no label names. Index 1 = violence, checked on
-  # prototype/test_images (mean p(index 1): violence 0.66, safe 0.19, gore 0.12).
+  # prototype/test_images (mean p(index 1): violence 0.66, safe 0.19, gore folder 0.12).
   vit_violence_index: 1
 
   clip_model: openai/clip-vit-base-patch32
-  # Zero-shot CLIP: softmax over all prompts below; a class's probability is
-  # the sum over its prompts. Gore always comes from CLIP; violence comes from
-  # CLIP only when violence_backend is "clip".
+  # Zero-shot CLIP: softmax over all prompts below; a group's probability is
+  # the sum over its prompts. 3 classes (gore merged into violence 2026-12-06):
+  # violence = max(violence backend, CLIP "blood" group). The CLIP "violence"
+  # group is used only when violence_backend is "clip".
   clip_prompts:
     violence: ["a photo of people fighting"]
-    gore: ["a photo of blood and injuries"]
+    blood: ["a photo of blood and injuries"]
     safe: ["a normal photo", "a cartoon", "a video game screenshot"]
 
 decision:

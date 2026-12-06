@@ -27,7 +27,7 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from kg_common import (IMAGES, load_label_map, lookup, read_metadata, rel, safe_name, upsert,
+from kg_common import (IMAGES, load_label_map, lookup, read_metadata, rel, safe_name, subtype_for, upsert,
                        write_metadata)
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
@@ -129,7 +129,8 @@ def main() -> int:
             jobs.append((src, dest, args.dry_run))
             rows.append({"path": rel(dest), "label": cls, "source": name,
                          "group_id": f"{name}/{stem}", "split": "", "orig_label": folder,
-                         "subcat": subcat, "collector": collector})
+                         "subcat": subcat, "collector": collector,
+                         "subtype": subtype_for(entry, folder, cls)})
             report[name][f"-> {cls}"] += 1
             if subcat:
                 per_subcat[(name, subcat, collector)] += 1

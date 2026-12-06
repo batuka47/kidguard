@@ -28,6 +28,8 @@ from pathlib import Path
 
 from PIL import Image
 
+# Folder names. gore/ is kept as a folder: it is violence with subtype gore
+# (classes merged 2026-12-06; eval_folder.py reads gore/ as violence).
 CLASSES = ("safe", "nudity", "violence", "gore")
 OTHER = ("exclude", "pending")
 

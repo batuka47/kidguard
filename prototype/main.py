@@ -5,7 +5,7 @@ Run:
     python prototype/main.py --max-seconds 30   # stop by itself
 
 Decision rules (thresholds in config.yaml):
-  - a frame is unsafe if max(nudity, violence, gore) >= blur_threshold
+  - a frame is unsafe if max(nudity, violence) >= blur_threshold (violence includes gore)
   - act only when >= trigger_count of the last `window` analysed frames are unsafe
   - action: block if those unsafe frames average > block_threshold, else blur
     (while active it can escalate blur -> block, never the other way)

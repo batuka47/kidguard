@@ -25,7 +25,7 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from kg_common import (IMAGES, load_label_map, lookup, read_metadata, rel, safe_name, upsert,
+from kg_common import (IMAGES, load_label_map, lookup, read_metadata, rel, safe_name, subtype_for, upsert,
                        write_metadata)
 
 VIDEO_EXTS = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".mpg", ".mpeg", ".wmv", ".flv", ".m4v"}
@@ -154,7 +154,8 @@ def main() -> int:
                 per_class[cls] += 1
                 rows.append({"path": rel(p), "label": cls, "source": name,
                              "group_id": f"{name}/{safe_name(Path(video).stem)}", "split": "",
-                             "orig_label": folder})
+                             "orig_label": folder,
+                             "subtype": subtype_for(label_map[name], folder, cls)})
 
     meta, added, updated = upsert(read_metadata(), rows)
     write_metadata(meta, args.dry_run)

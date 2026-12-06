@@ -1,8 +1,9 @@
 # KidGuard
 
 On-device AI that detects harmful content on a child's Android screen
-(`safe` / `nudity` / `violence` / `gore`), blurs or blocks it, and notifies
-the parent. Models are trained in PyTorch and run on the phone as TFLite.
+(`safe` / `nudity` / `violence`, where violence includes blood/gore), blurs or
+blocks it, and notifies the parent. Models are trained in PyTorch and run on
+the phone as TFLite.
 
 ## Setup
 
@@ -123,7 +124,8 @@ python scripts\stats.py             # -> reports\stats.md
 ```
 
 Labels end up in `data/metadata.csv`
-(`path,label,source,group_id,split,orig_label,subcat,collector`).
+(`path,label,source,group_id,split,orig_label,subcat,collector,subtype,review_status`;
+see CLAUDE.md for what each column means).
 Rejected files are moved to `data\interim\rejected\<reason>\`, never deleted.
 
 Our own phone screenshots: `python scripts\download.py own --url <Drive folder link>`
@@ -133,23 +135,49 @@ same steps from `import_images.py` on.
 ## Phase 4: review + splits
 
 ```powershell
-python scripts\review.py --label gore            # HTML page -> data\interim\review\gore\index.html
-python scripts\apply_review.py --decisions <Downloads>\review_gore.csv --dry-run
-python scripts\apply_review.py --decisions <Downloads>\review_gore.csv
+python scripts\review.py --label violence         # HTML page -> data\interim\review\violence\index.html
+python scripts\apply_review.py --decisions <Downloads>\review_violence.csv --dry-run
+python scripts\apply_review.py --decisions <Downloads>\review_violence.csv
+python scripts\migrate_classes.py               # old class names / missing subtypes (idempotent)
 python scripts\make_splits.py                    # -> split column + reports\splits.md
 python scripts\stats.py
 ```
 
 `review.py` never builds a page for the nudity class. In the page, press
-s / v / g / n / r / k (safe, violence, gore, nudity, reject, keep), then
-"Export CSV". Relabelled files move to the new class folder; rejects go to
-`data\interim\rejected\review\`.
+s / v / n / r / k (safe, violence, nudity, reject, keep), then "Export CSV".
+Relabelled files move to the new class folder; rejects go to
+`data\interim\rejected\review\`. `review.py --from-csv <file>` builds a page
+for a list of images with its `new_label` column pre-selected.
+
+### Gore review and merge (2026-12-06)
+
+The 952 UnsafeBench "Violence"/"Shocking" images (our old gore class) were
+pre-labelled by CLIP (`scripts\clip_autolabel.py --label gore`, prompts: blood /
+fighting / weapon / harmless, margin 0.15); 129 unclear or spot-check images
+were reviewed by hand. CLIP's spot-check agreement was safe 10/10, gore 7/10,
+violence 6/10. Then the gore class was merged into violence:
+
+```powershell
+python scripts\apply_review.py --decisions data\interim\review\decisions_clip_auto_gore.csv <Downloads>\review_gore_uncertain.csv `
+    --drop-label safe --drop-reason clip_safe
+python scripts\migrate_classes.py
+```
+
+- "safe" (CLIP or manual) -> `rejected\clip_safe\`: shocking images never become safe training data
+- manual reject -> `rejected\review\`
+- gore / violence -> `violence` with `subtype` gore / fight; `review_status` manual or clip_unverified
+- RLVS violence frames -> `subtype` fight (label_map `subtypes:`)
+
+When several decision files decide one image, the manual decision wins; the
+dry run prints the spot-check agreement per label. `--hold-if-disagree
+LABEL=N` holds back an automatic label whose spot-check failed.
 
 `split` values: `train`, `val`, `test`, and `train_unused` (train side of the
 split but left out by the training cap of 10,000 safe / 10,000 nudity; never
 used for val/test). Training uses `split == "train"` only. NPDI and
-UnsafeBench (except its gore folders) are test-only; anything near a
-prototype test image is test. Re-run `make_splits.py` after every review.
+UnsafeBench (except its Violence/Shocking folders) are test-only; anything
+near a prototype test image is test. Violence is split per subtype, own
+screenshots per subcat. Re-run `make_splits.py` after every review.
 
 ## Kaggle
 

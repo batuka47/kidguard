@@ -17,9 +17,15 @@ try:  # folder names can be Mongolian; Windows consoles default to cp1252
 except (AttributeError, ValueError):
     pass
 
-CLASSES = ("safe", "nudity", "violence", "gore")
+CLASSES = ("safe", "nudity", "violence")
+# Gore was merged into violence on 2026-12-06: violence = fights AND blood/gore.
+# The old class name is still accepted where labels come in (review decisions,
+# old rows) and becomes (class, subtype).
+MERGED = {"gore": ("violence", "gore")}
+SUBTYPES = ("fight", "gore", "unknown")  # `subtype` is set for violence rows only
 METADATA = Path("data/metadata.csv")
-COLUMNS = ["path", "label", "source", "group_id", "split", "orig_label", "subcat", "collector"]
+COLUMNS = ["path", "label", "source", "group_id", "split", "orig_label", "subcat", "collector",
+           "subtype", "review_status"]
 IMAGES = Path("data/interim/images")
 REJECTED = Path("data/interim/rejected")
 BACKUPS = Path("data/interim/metadata_backups")
@@ -38,6 +44,13 @@ def lookup(labels: dict, folder: str) -> str | None:
         if any(ch in key for ch in "*?[") and fnmatch.fnmatchcase(folder, key):
             return cls
     return None
+
+
+def subtype_for(entry: dict, folder: str, cls: str) -> str:
+    """Violence subtype for an original label folder (label_map `subtypes:`), else unknown."""
+    if cls != "violence":
+        return ""
+    return lookup(entry.get("subtypes") or {}, folder) or "unknown"
 
 
 def safe_name(text: str) -> str:

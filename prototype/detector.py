@@ -1,13 +1,14 @@
-"""KidGuard Phase 1 detector: PIL image -> {safe, nudity, violence, gore} probabilities.
+"""KidGuard Phase 1 detector: PIL image -> {safe, nudity, violence} probabilities.
 
 Pretrained models only (no training in Phase 1):
   nudity    Falconsai/nsfw_image_detection (labels normal / nsfw)
-  violence  backend "vit":  jaranohaal/vit-base-violence-detection
-            backend "clip": CLIP zero-shot, "people fighting" prompt
-  gore      CLIP zero-shot, "blood and injuries" prompt
-  safe      1 - max(nudity, violence, gore)
+  violence  max of: backend "vit":  jaranohaal/vit-base-violence-detection
+                    (or backend "clip": CLIP zero-shot, "people fighting" prompt)
+            and CLIP zero-shot "blood and injuries" (gore is part of violence
+            since 2026-12-06)
+  safe      1 - max(nudity, violence)
 
-The models are separate, so the four numbers do not sum to 1.
+The models are separate, so the three numbers do not sum to 1.
 
 Note: the jaranohaal checkpoint is a timm ViT-B/16 saved under a transformers
 repo. transformers cannot map its weights (it would silently use random
@@ -44,8 +45,8 @@ hf_logging.set_verbosity_error()
 hf_logging.disable_progress_bar()
 hub_logging.set_verbosity_error()
 
-CLASSES = ("safe", "nudity", "violence", "gore")
-UNSAFE = ("nudity", "violence", "gore")
+CLASSES = ("safe", "nudity", "violence")
+UNSAFE = ("nudity", "violence")
 BACKENDS = ("vit", "clip")
 DEFAULT_CONFIG = Path(__file__).with_name("config.yaml")
 
@@ -78,7 +79,7 @@ class Detector:
         labels = {v.lower(): int(k) for k, v in self.nsfw.config.id2label.items()}
         self.nsfw_index = labels["nsfw"]
 
-        # CLIP (gore always, violence when backend == "clip")
+        # CLIP (blood always, people fighting when backend == "clip")
         self.clip_proc = CLIPProcessor.from_pretrained(d["clip_model"])
         self.clip = CLIPModel.from_pretrained(d["clip_model"]).to(self.device).eval()
         prompts, owner = [], []
@@ -125,8 +126,8 @@ class Detector:
 
     def combine(self, raw: dict, backend: str | None = None) -> dict:
         backend = backend or self.backend
-        violence = raw["vit_violence"] if backend == "vit" else raw["clip_violence"]
-        probs = {"nudity": raw["nsfw"], "violence": violence, "gore": raw["clip_gore"]}
+        fight = raw["vit_violence"] if backend == "vit" else raw["clip_violence"]
+        probs = {"nudity": raw["nsfw"], "violence": max(fight, raw["clip_blood"])}
         probs["safe"] = 1.0 - max(probs.values())
         return {c: probs[c] for c in CLASSES}
 
