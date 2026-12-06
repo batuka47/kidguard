@@ -119,8 +119,8 @@ def main() -> int:
         del model
         torch.cuda.empty_cache()
 
-    a, b = args.runs[0], args.runs[-1]
-    lines = [f"# {a} vs {b}", "",
+    a, b = args.runs[0], args.runs[-1]  # "change" column = last run - first run
+    lines = [f"# {' vs '.join(args.runs)}", "",
              "All numbers on images that **no compared run trained or tuned on**: common test = test rows outside "
              f"every run's train/val ({len(test)} images; {int(to.sum())} of them the test-only UnsafeBench half), "
              f"plus the {len(items)} prototype phone screenshots (center crop). Each run uses its own val-fitted "
@@ -133,12 +133,14 @@ def main() -> int:
     lines.append("")
 
     def block(title, per_run: dict) -> list[str]:
-        keys = [k for k in per_run[a] if k in per_run[b]]
-        out_lines = [f"## {title}", "", f"| metric | n | {a} | {b} | change |", "|---|---|---|---|---|"]
+        keys = [k for k in per_run[a] if all(k in per_run[r] for r in args.runs)]
+        out_lines = [f"## {title}", "", "| metric | n | " + " | ".join(args.runs) + f" | change {b} - {a} |",
+                     "|---" * (len(args.runs) + 3) + "|"]
         for k in keys:
             ka, na = per_run[a][k]
             kb, nb = per_run[b][k]
-            out_lines.append(f"| {k} | {na} | {fmt_rate(ka, na)} | {fmt_rate(kb, nb)} | {kb / nb - ka / na:+.3f} |")
+            out_lines.append(f"| {k} | {na} | " + " | ".join(fmt_rate(*per_run[r][k]) for r in args.runs)
+                             + f" | {kb / nb - ka / na:+.3f} |")
         return out_lines + [""]
 
     lines += block(f"Prototype phone screenshots ({len(items)}: safe {int((ys == 0).sum())}, violence "
@@ -146,8 +148,8 @@ def main() -> int:
                    {r: res[r]["screens"] for r in args.runs})
     for g in groups:
         if g in res[a]["groups"]:
-            f1a, f1b = res[a]["groups"][g][1], res[b]["groups"][g][1]
-            title = g + (f" - macro-F1 {f1a:.3f} -> {f1b:.3f}" if f1a is not None else "")
+            f1 = [res[r]["groups"][g][1] for r in args.runs]
+            title = g + (" - macro-F1 " + " -> ".join(f"{v:.3f}" for v in f1) if f1[0] is not None else "")
             lines += block(title, {r: res[r]["groups"][g][0] for r in args.runs})
     out.write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines))

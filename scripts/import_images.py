@@ -27,8 +27,8 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from kg_common import (IMAGES, load_label_map, lookup, read_metadata, rel, safe_name, subtype_for, upsert,
-                       write_metadata)
+from kg_common import (IMAGES, load_label_map, lookup, read_metadata, rel, safe_name, status_for, subtype_for,
+                       upsert, write_metadata)
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
 DEFAULT_DATASETS = ["nsfw_detect", "adult_content", "unsafebench", "rico", "own", "own_violence"]
@@ -131,7 +131,7 @@ def main() -> int:
                          "group_id": f"{name}/{stem}", "split": "", "orig_label": folder,
                          "subcat": subcat, "collector": collector,
                          "subtype": subtype_for(entry, folder, cls),
-                         "review_status": entry.get("review_status", "")})
+                         "review_status": status_for(entry, folder)})
             report[name][f"-> {cls}"] += 1
             if subcat:
                 per_subcat[(name, subcat, collector)] += 1

@@ -86,6 +86,25 @@ datasets:
     subtypes:
       "*": fight
 
+  # Team's phone screen recordings: data/raw/own_recordings/{violence,safe}/.
+  # extract_frames.py: 1 frame/s, every second (no cap, no trim), group_id =
+  # recording. dedup.py keeps 1 frame per cluster of near-identical frames
+  # (phash <= 5) inside a recording. Violence frames are pending (scrolling,
+  # search results and menus are not violent: review them); safe frames go
+  # straight in.
+  own_recordings:
+    sensitive: false
+    source: own_recording
+    labels:
+      violence: violence
+      safe: safe
+    subtypes:
+      violence: fight
+    review_status:
+      violence: pending
+    extract: {rate: 1.0, max_frames: 0, trim: 0.0}
+    dedup_max_per_group: 1
+
   # Phase 1 prototype test screenshots (labels in prototype/test_labels.csv).
   # Test data only - never used for training.
   test_images_drive:

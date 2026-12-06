@@ -36,7 +36,7 @@ import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
-from kg_common import CLASSES, move_to_rejected, read_metadata, write_metadata
+from kg_common import CLASSES, load_label_map, move_to_rejected, read_metadata, source_for, write_metadata
 
 BANDS = [(0, 11), (11, 22), (22, 33), (33, 44), (44, 54), (54, 64)]
 
@@ -121,7 +121,13 @@ def main() -> int:
     labels = [r["label"] for r in rows]
     groups = [r["group_id"] for r in rows]
     sources = [r["source"] for r in rows]
-    print(f"metadata rows: {len(rows) + len(missing)} ({len(missing)} missing files ignored)")
+    pending = [r["review_status"] == "pending" for r in rows]
+    # per-source frames kept per cluster of near-identical frames (label_map `dedup_max_per_group`)
+    max_per_group = {source_for(k, v): int(v["dedup_max_per_group"]) for k, v in load_label_map().items()
+                     if (v or {}).get("dedup_max_per_group") is not None}
+    print(f"metadata rows: {len(rows) + len(missing)} ({len(missing)} missing files ignored)"
+          + (f"; max frames per near-identical cluster: {max_per_group} (others {args.max_per_group})"
+             if max_per_group else ""))
 
     h, cached = load_hashes(paths, args.cache, args.workers)
     print(f"hashes: {len(h)} ({cached} from cache, {len(h) - cached} computed) -> {args.cache}")
@@ -130,13 +136,21 @@ def main() -> int:
     print(f"near pairs (<= {args.threshold}): {len(pairs)}; by distance: {dict(sorted(dist.items()))}")
 
     reason: dict[int, str] = {}
-    # 3. label conflicts
+    # 3. label conflicts. A pending row (label not reviewed yet) never removes a reviewed /
+    #    dataset-labelled image: only the pending side goes.
     conflicts = [(a, b, d) for (a, b), d in pairs.items() if labels[a] != labels[b]]
     for a, b, d in conflicts:
-        reason[a] = reason[b] = "label_conflict"
-    # 4. exact duplicates (same phash), keep the first by path
+        if pending[a] != pending[b]:
+            reason[a if pending[a] else b] = "label_conflict"
+        else:
+            reason[a] = reason[b] = "label_conflict"
+    # existing (not pending) rows first, then by path: duplicates of existing images drop the new copy
+    order = sorted(range(len(paths)), key=lambda i: (pending[i], i))
+    pos = {i: k for k, i in enumerate(order)}
+    # 4. exact duplicates (same phash), keep the first in that order
     first_of: dict[int, int] = {}
-    for i, v in enumerate(h.tolist()):
+    for i in order:
+        v = int(h[i])
         if i in reason:
             continue
         if v in first_of:
@@ -153,7 +167,8 @@ def main() -> int:
         if i not in reason:
             by_group[g].append(i)
     for members in by_group.values():
-        if len(members) <= args.max_per_group:
+        limit = max_per_group.get(sources[members[0]], args.max_per_group)
+        if len(members) <= limit:
             continue
         mset, seen = set(members), set()
         for m in members:
@@ -168,18 +183,18 @@ def main() -> int:
                     if y not in seen:
                         seen.add(y)
                         stack.append(y)
-            if len(comp) > args.max_per_group:
+            if len(comp) > limit:
                 comp.sort(key=lambda i: (frame_no(paths[i]), paths[i]))
-                keep = {comp[k] for k in np.linspace(0, len(comp) - 1, args.max_per_group).round().astype(int)}
+                keep = {comp[k] for k in np.linspace(0, len(comp) - 1, limit).round().astype(int)}
                 for i in comp:
                     if i not in keep:
                         reason[i] = "dup_in_group"
-    # 6. across groups: keep the first by path
-    for i in range(len(paths)):
+    # 6. across groups: keep the first in `order` (existing rows before pending, then by path)
+    for i in order:
         if i in reason:
             continue
         for j in adj[i]:
-            if j < i and j not in reason and groups[j] != groups[i]:
+            if pos[j] < pos[i] and j not in reason and groups[j] != groups[i]:
                 reason[i] = "dup"
                 break
 

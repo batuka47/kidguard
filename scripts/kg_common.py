@@ -64,6 +64,17 @@ def is_test_only(r: dict, fraction: float = UNSAFEBENCH_TRAIN_FRACTION, seed: in
     return False
 
 
+def source_for(name: str, entry: dict) -> str:
+    """`source` value for a dataset: label_map `source:` override, else the dataset (folder) name."""
+    return (entry or {}).get("source", name)
+
+
+def status_for(entry: dict, folder: str) -> str:
+    """review_status for a new row: label_map `review_status:` as one value or per label folder."""
+    rs = (entry or {}).get("review_status", "")
+    return (lookup(rs, folder) or "") if isinstance(rs, dict) else rs
+
+
 def subtype_for(entry: dict, folder: str, cls: str) -> str:
     """Violence subtype for an original label folder (label_map `subtypes:`), else unknown."""
     if cls != "violence":

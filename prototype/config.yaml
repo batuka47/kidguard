@@ -26,7 +26,13 @@ detector:
     blood: ["a photo of blood and injuries"]
     safe: ["a normal photo", "a cartoon", "a video game screenshot"]
 
-decision:
+own_model:
+  # main.py default. A trained run's best.pt; its thresholds.json (same folder) sets
+  # blur (t_medium) / block (t_high) and the 3-of-5 window. "pretrained" = the
+  # Phase 1 detector below. Switch to a newer run only once it beats mnv3_v1.
+  checkpoint: models/mnv3_v1/best.pt
+
+decision:                   # Phase 1 pretrained detector only
   blur_threshold: 0.5       # max unsafe prob < this -> frame counts as safe
   block_threshold: 0.8      # unsafe frames in the window average > this -> block
   window: 5                 # sliding window of analysed frames

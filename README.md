@@ -92,6 +92,22 @@ python prototype\eval_folder.py prototype\test_images --violence-backend both
 Settings (fps, thresholds, violence backend `vit` or `clip`) are in
 `prototype/config.yaml`. Every decision is logged to `reports/prototype_log.csv`.
 
+Since Phase 6 the prototype runs our own trained model by default
+(`own_model.checkpoint` in `prototype/config.yaml`, currently `mnv3_v1`):
+
+```powershell
+python prototype\main.py                                  # models\mnv3_v1\best.pt + its thresholds.json
+python prototype\main.py --model models\mnv3_v2\best.pt   # another run
+python prototype\main.py --model pretrained               # the Phase 1 detector
+python prototype\own_model.py <image files> --model models\mnv3_v1\best.pt   # offline check
+```
+
+Medium risk (p >= t_medium) = blur, High (p >= t_high) = block, only when 3
+of the last 5 analysed frames are at that level; cleared after 3 Low frames.
+The model sees the center of the screen (shorter side 256, center 224), so
+keep the content in the middle of the monitor. Log:
+`reports/prototype_log_<run>.csv`.
+
 ## Phase 2: datasets
 
 ```powershell

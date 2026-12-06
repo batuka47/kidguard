@@ -25,8 +25,8 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from kg_common import (IMAGES, load_label_map, lookup, read_metadata, rel, safe_name, subtype_for, upsert,
-                       write_metadata)
+from kg_common import (IMAGES, load_label_map, lookup, read_metadata, rel, safe_name, source_for, status_for,
+                       subtype_for, upsert, write_metadata)
 
 VIDEO_EXTS = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".mpg", ".mpeg", ".wmv", ".flv", ".m4v"}
 
@@ -57,7 +57,9 @@ def sample_indices(n_frames: int, fps: float, rate: float, max_frames: int, trim
     dur = n_frames / fps
     start, end = trim * dur, (1 - trim) * dur
     span = max(end - start, 0.0)
-    k = min(max_frames, max(1, int(span * rate)))
+    k = max(1, int(span * rate))
+    if max_frames > 0:  # 0 = no cap (screen recordings)
+        k = min(max_frames, k)
     times = [start + (i + 0.5) * span / k for i in range(k)]
     idx = sorted({min(n_frames - 1, max(0, round(t * fps))) for t in times})
     return idx
@@ -71,6 +73,7 @@ def process(task):
     name, video, folder, cls, opts = task
     out_dir = Path(opts["out"]) / cls
     stem = safe_name(Path(video).stem)
+    name = opts.get("source", name)  # file prefix = the dataset's source name
     cap = cv2.VideoCapture(video)
     try:
         if not cap.isOpened():
@@ -127,9 +130,9 @@ def main() -> int:
     label_map = load_label_map()
     already = {r["source"] for r in read_metadata()}
     if not args.reimport:
-        for name in sorted(already & set(label_map)):
+        for name in sorted(k for k, v in label_map.items() if source_for(k, v) in already):
             print(f"  - {name}: already in metadata.csv; skipped (use --reimport to force)")
-        label_map = {k: v for k, v in label_map.items() if k not in already}
+        label_map = {k: v for k, v in label_map.items() if source_for(k, v) not in already}
     tasks, skipped = find_videos(args.raw, label_map, args.datasets)
     opts = {"out": str(args.out), "rate": args.rate, "max_frames": args.max_frames, "trim": args.trim,
             "quality": args.quality, "dry_run": args.dry_run}
@@ -141,7 +144,10 @@ def main() -> int:
     written = reused = 0
     t0 = time.perf_counter()
     with Pool(args.workers) as pool:
-        for task, frames, err in tqdm(pool.imap_unordered(process, [t + (opts,) for t in tasks], chunksize=4),
+        # per-dataset settings from label_map.yaml (`extract:` overrides, `source:` name)
+        jobs = [t + ({**opts, **(label_map[t[0]].get("extract") or {}),
+                      "source": source_for(t[0], label_map[t[0]])},) for t in tasks]
+        for task, frames, err in tqdm(pool.imap_unordered(process, jobs, chunksize=4),
                                       total=len(tasks), desc="videos", unit="video"):
             name, video, folder, cls, _ = task
             if err:
@@ -152,10 +158,12 @@ def main() -> int:
                 written += w
                 reused += not w
                 per_class[cls] += 1
-                rows.append({"path": rel(p), "label": cls, "source": name,
-                             "group_id": f"{name}/{safe_name(Path(video).stem)}", "split": "",
+                src = source_for(name, label_map[name])
+                rows.append({"path": rel(p), "label": cls, "source": src,
+                             "group_id": f"{src}/{safe_name(Path(video).stem)}", "split": "",
                              "orig_label": folder,
-                             "subtype": subtype_for(label_map[name], folder, cls)})
+                             "subtype": subtype_for(label_map[name], folder, cls),
+                             "review_status": status_for(label_map[name], folder)})
 
     meta, added, updated = upsert(read_metadata(), rows)
     write_metadata(meta, args.dry_run)

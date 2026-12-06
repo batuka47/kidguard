@@ -1,16 +1,28 @@
-"""KidGuard Phase 1 desktop prototype: capture -> detect -> decide -> overlay.
+"""KidGuard desktop prototype: capture -> detect -> decide -> overlay.
 
 Run:
-    python prototype/main.py                    # until Ctrl+Shift+Q (or Ctrl+C)
-    python prototype/main.py --max-seconds 30   # stop by itself
+    python prototype/main.py                                   # our model (default models/mnv3_v1/best.pt)
+    python prototype/main.py --model models/mnv3_v3/best.pt    # another trained run
+    python prototype/main.py --model pretrained                # Phase 1 pretrained detector
+    python prototype/main.py --max-seconds 30                  # stop by itself
+Quit: Ctrl+Shift+Q (or Ctrl+C).
 
-Decision rules (thresholds in config.yaml):
+Our model (own_model.py, thresholds.json next to the checkpoint):
+  - every analysed frame gets a risk level: High if any p_c >= t_high, Medium
+    if any p_c >= t_medium, else Low
+  - act at a level only if >= trigger_count of the last `size` frames are at
+    that level or higher (3 of 5): Medium -> blur, High -> block
+  - while active it can escalate blur -> block, never the other way; clear
+    after clear_count Low frames in a row
+  The model sees the center of the screen (shorter side -> 256, center 224):
+  keep the content in the middle half of the monitor.
+  Log: reports/prototype_log_<run>.csv.
+
+Phase 1 pretrained detector (--model pretrained; thresholds in config.yaml):
   - a frame is unsafe if max(nudity, violence) >= blur_threshold (violence includes gore)
-  - act only when >= trigger_count of the last `window` analysed frames are unsafe
-  - action: block if those unsafe frames average > block_threshold, else blur
-    (while active it can escalate blur -> block, never the other way)
-  - clear after clear_count safe frames in a row
-Every analysed frame is logged to reports/prototype_log.csv.
+  - act when >= trigger_count of the last `window` frames are unsafe; block if
+    their average > block_threshold, else blur; same escalation / clearing
+  Log: reports/prototype_log.csv.
 """
 
 import argparse
@@ -28,8 +40,33 @@ from PyQt6.QtWidgets import QApplication
 from capture import ScreenCapture
 from detector import BACKENDS, DEFAULT_CONFIG, UNSAFE, Detector, load_config, top_class
 from overlay import IS_WINDOWS, GlobalHotkey, Overlay, make_blur
+from own_model import LEVELS, OwnModel
 
 LEVEL = {"hidden": 0, "blur": 1, "block": 2}
+ACTION = ("hidden", "blur", "block")
+
+
+class RiskDecider:
+    """Window rule on risk levels (0 Low, 1 Medium, 2 High) from thresholds.json. Pure logic, no Qt."""
+
+    def __init__(self, size: int = 5, trigger_count: int = 3, clear_count: int = 3, **_):
+        self.window: deque[int] = deque(maxlen=size)
+        self.trigger, self.clear = trigger_count, clear_count
+        self.low_streak = 0
+        self.action = "hidden"
+
+    def update(self, level: int) -> str:
+        self.window.append(level)
+        self.low_streak = 0 if level else self.low_streak + 1
+        target = max((lv for lv in (2, 1) if sum(x >= lv for x in self.window) >= self.trigger), default=0)
+        if self.action == "hidden":
+            if target:
+                self.action = ACTION[target]
+        elif self.low_streak >= self.clear:
+            self.action = "hidden"
+        elif target > LEVEL[self.action]:
+            self.action = ACTION[target]  # escalate only
+        return self.action
 
 
 class Decider:
@@ -64,9 +101,9 @@ class Worker(QObject):
     decided = pyqtSignal(str, object)  # action, blurred PIL image (or None)
     finished = pyqtSignal()
 
-    def __init__(self, cfg: dict, backend: str | None, max_seconds: float | None):
+    def __init__(self, cfg: dict, backend: str | None, max_seconds: float | None, model: str = "pretrained"):
         super().__init__()
-        self.cfg, self.backend, self.max_seconds = cfg, backend, max_seconds
+        self.cfg, self.backend, self.max_seconds, self.model = cfg, backend, max_seconds, model
         self.running = True
         self.actions: Counter[str] = Counter()
         self.activations = 0
@@ -91,14 +128,21 @@ class Worker(QObject):
         c, d = self.cfg["capture"], self.cfg["decision"]
         self.capture = ScreenCapture(c["monitor"], c["phash_skip_distance"])
         print("loading models ...", flush=True)
-        self.detector = Detector(self.cfg, self.backend)
-        print(f"running: device {self.detector.device}, violence backend {self.detector.backend}, "
+        own = self.model != "pretrained"
+        if own:
+            self.detector = OwnModel(self.model)
+            print(self.detector.describe(), flush=True)
+            decider = RiskDecider(**self.detector.window)
+            log_path = Path(self.cfg["log"]["path"]).with_name(f"prototype_log_{self.detector.name}.csv")
+        else:
+            self.detector = Detector(self.cfg, self.backend)
+            decider = Decider(d["blur_threshold"], d["block_threshold"], d["window"],
+                              d["trigger_count"], d["clear_count"])
+            log_path = Path(self.cfg["log"]["path"])
+        print(f"running: device {self.detector.device}, model {self.detector.backend}, "
               f"{c['fps']} fps. Quit: Ctrl+Shift+Q" + ("" if IS_WINDOWS else " (not on Linux: use Ctrl+C)"),
               flush=True)
-        decider = Decider(d["blur_threshold"], d["block_threshold"], d["window"],
-                          d["trigger_count"], d["clear_count"])
         radius = self.cfg["overlay"]["blur_radius"]
-        log_path = Path(self.cfg["log"]["path"])
         log_path.parent.mkdir(parents=True, exist_ok=True)
         new_file = not log_path.exists()
         period = 1.0 / c["fps"]
@@ -107,7 +151,8 @@ class Worker(QObject):
         with log_path.open("a", newline="", encoding="utf-8") as f:
             log = csv.writer(f)
             if new_file:
-                log.writerow(["time", "top_class", "prob", "action"])
+                log.writerow(["time", "top_class", "prob", "action"] + (["risk"] + [f"p_{k}" for k in
+                                                                                   self.detector.classes] if own else []))
             while self.running:
                 t0 = time.perf_counter()
                 if self.max_seconds and t0 - start >= self.max_seconds:
@@ -116,9 +161,11 @@ class Worker(QObject):
                 if self.capture.is_new(img):
                     probs = self.detector.predict(img)
                     prev = decider.action
-                    action = decider.update(probs)
+                    risk = self.detector.level(probs) if own else None
+                    action = decider.update(risk if own else probs)
                     cls, prob = top_class(probs)
-                    log.writerow([datetime.now().isoformat(timespec="seconds"), cls, f"{prob:.4f}", action])
+                    log.writerow([datetime.now().isoformat(timespec="seconds"), cls, f"{prob:.4f}", action]
+                                 + ([LEVELS[risk]] + [f"{probs[k]:.4f}" for k in self.detector.classes] if own else []))
                     f.flush()
                     self.actions[action] += 1
                     if prev == "hidden" and action != "hidden":
@@ -135,7 +182,9 @@ class Worker(QObject):
 def main() -> int:
     ap = argparse.ArgumentParser(description="KidGuard desktop prototype (screen -> detector -> overlay).")
     ap.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
-    ap.add_argument("--violence-backend", choices=BACKENDS, help="override config.yaml")
+    ap.add_argument("--model", help="checkpoint of a trained run (thresholds.json next to it), or 'pretrained' "
+                                    "for the Phase 1 detector (default: config.yaml own_model, mnv3_v1)")
+    ap.add_argument("--violence-backend", choices=BACKENDS, help="Phase 1 detector only: override config.yaml")
     ap.add_argument("--max-seconds", type=float, help="stop after this many seconds (for testing)")
     args = ap.parse_args()
 
@@ -146,7 +195,8 @@ def main() -> int:
         print("WARNING: could not exclude the overlay from screen capture; "
               "the detector may see its own overlay.", flush=True)
 
-    worker = Worker(cfg, args.violence_backend, args.max_seconds)
+    model = args.model or cfg.get("own_model", {}).get("checkpoint", "pretrained")
+    worker = Worker(cfg, args.violence_backend, args.max_seconds, model)
     thread = QThread()
     worker.moveToThread(thread)
     thread.started.connect(worker.run)
@@ -180,7 +230,7 @@ def main() -> int:
     print(f"Summary: ran {secs:.0f}s, grabbed {cap.grabbed if cap else 0}, analysed {cap.analysed if cap else 0}, "
           f"skipped (unchanged) {cap.skipped if cap else 0}; decisions "
           + ", ".join(f"{a}={worker.actions[a]}" for a in ("hidden", "blur", "block"))
-          + f"; overlay activations {worker.activations}; log: {cfg['log']['path']}")
+          + f"; overlay activations {worker.activations}; model {det.backend if det else model}")
     return 1 if worker.error else 0
 
 

@@ -16,7 +16,7 @@ reports/errors/
 
 # Prototype test images are data too; the runtime log is regenerated.
 prototype/test_images/
-reports/prototype_log.csv
+reports/prototype_log*.csv
 
 # --- Model weights / exports ---------------------------------------------
 models/**
