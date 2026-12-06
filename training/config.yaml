@@ -50,9 +50,16 @@ augment:                              # train only
   blur_sigma: [0.1, 2.0]
 
 composite:                            # v2: screen-composite augmentation (0 = off, as in mnv3_v1)
-  p: 0.35                             # share of training images pasted into a UI screenshot
+  p: 0.25                             # share of training images pasted into a UI screenshot
+                                      # (mnv3_v2 used 0.35; same rate for every class, measured 0.36/0.36/0.34)
   scale: [0.4, 0.95]                  # pasted image's longer side / screen width
   frame_sources: [own, rico]          # safe screenshots of the TRAIN split only
+  safe_content_p: 0.8                 # SAFE composites: share whose pasted image comes from the pool below
+  safe_content_pool:                  # train-split safe photos of people (nudity / violence content
+    - {source: rlvs}                  # is mostly people too: without this the model learns
+    - {source: nsfw_detect, orig_label: neutral}   # "person inside an app" -> unsafe; mnv3_v2
+    - {source: unsafebench}           # flagged sports screenshots)
+    - {source: own, subcat: hard_safe}
 
 eval:
   resize: 256                         # val "crop": Resize(256) + CenterCrop(img_size)

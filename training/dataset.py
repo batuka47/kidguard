@@ -75,17 +75,26 @@ class CompositeDataset(MetadataDataset):
     (paste_into_frame) and keeps its own label: teaches content INSIDE an app screen. Composites are
     built in memory only and never saved."""
 
-    def __init__(self, rows, classes, transform, comp_transform, frame_paths: list[str], p: float, scale):
+    def __init__(self, rows, classes, transform, comp_transform, frame_paths: list[str], p: float, scale,
+                 safe_pool: list[str] | None = None, safe_pool_p: float = 0.0):
         super().__init__(rows, classes, transform)
         self.comp_transform, self.frames, self.p, self.scale = comp_transform, frame_paths, p, tuple(scale)
+        # safe composites: paste a safe photo of people (pool) instead of the sample itself, with prob safe_pool_p
+        self.safe_idx = classes.index("safe")
+        self.safe_pool, self.safe_pool_p = safe_pool or [], safe_pool_p
 
     def __getitem__(self, i: int):
-        with Image.open(self.paths[i]) as im:
-            img = im.convert("RGB")
         if self.frames and random.random() < self.p:
+            path = self.paths[i]
+            if self.targets[i] == self.safe_idx and self.safe_pool and random.random() < self.safe_pool_p:
+                path = random.choice(self.safe_pool)  # still safe: label unchanged
+            with Image.open(path) as im:
+                img = im.convert("RGB")
             with Image.open(random.choice(self.frames)) as fr:
                 frame = fr.convert("RGB")
             return self.comp_transform(paste_into_frame(img, frame, self.scale)), self.targets[i]
+        with Image.open(self.paths[i]) as im:
+            img = im.convert("RGB")
         return self.transform(img), self.targets[i]
 
 

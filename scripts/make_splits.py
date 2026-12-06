@@ -64,7 +64,8 @@ CAP_LABELS = ("safe", "nudity")
 KEEP_SOURCES = {"own", "unsafebench"}
 KEEP_SUBCATS = {"hard_safe", "animated hard safe"}
 # Phase 6 errors: drawings / neutral photos -> nudity (safe side), drawn nudity missed (nudity side).
-TOPUP = {"safe": {("nsfw_detect", "drawings"): 1500, ("nsfw_detect", "neutral"): 1500},
+# v3: drawings 1500 -> 3000 to balance the hentai top-up (mnv3_v2 flagged more safe drawings).
+TOPUP = {"safe": {("nsfw_detect", "drawings"): 3000, ("nsfw_detect", "neutral"): 1500},
          "nudity": {("nsfw_detect", "hentai"): 1500}}
 HOLDOUT_EXTS = {".png", ".jpg", ".jpeg", ".jfif", ".webp", ".avif", ".bmp"}
 

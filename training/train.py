@@ -313,9 +313,15 @@ def main() -> int:
     mean, std = tuple(dc["mean"]), tuple(dc["std"])
     model.to(device, memory_format=cl)
 
+    safe_pool = []
+    if frames and comp.get("safe_content_pool"):
+        all_train = read_rows(cfg["data"]["metadata"], cfg["data"]["train_split"], classes)
+        sel = slice_masks(all_train, {f"p{k}": {"label": "safe", **c} for k, c in enumerate(comp["safe_content_pool"])})
+        safe_pool = [r["path"] for i, r in enumerate(all_train) if any(m[i] for m in sel.values())]
     if frames:
         train_ds = CompositeDataset(train_rows, classes, train_transform(cfg, mean, std),
-                                    composite_transform(cfg, mean, std), frames, float(comp["p"]), comp["scale"])
+                                    composite_transform(cfg, mean, std), frames, float(comp["p"]), comp["scale"],
+                                    safe_pool, float(comp.get("safe_content_p", 0.0)))
     else:
         train_ds = MetadataDataset(train_rows, classes, train_transform(cfg, mean, std))
     val_ds = MetadataDataset(val_rows, classes, crop_transform(cfg, mean, std))
@@ -335,7 +341,8 @@ def main() -> int:
     print("val slices: " + ", ".join(f"{k} n={int(v.sum())}" for k, v in val_masks.items()))
     print(f"model: {mc['name']} pretrained={mc['pretrained']}, mean {mean}, std {std}")
     print(f"screen composites: p={comp.get('p', 0)}, scale {comp.get('scale')}, {len(frames)} train-split frames "
-          f"from {comp.get('frame_sources')}" if frames else "screen composites: off")
+          f"from {comp.get('frame_sources')}; safe composites paste a people photo with p={comp.get('safe_content_p', 0)} "
+          f"(pool {len(safe_pool)})" if frames else "screen composites: off")
 
     # --- state / resume ---------------------------------------------------------------------------
     s1, s2 = int(cfg["train"]["stage1_epochs"]), int(cfg["train"]["stage2_epochs"])
