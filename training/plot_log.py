@@ -11,6 +11,7 @@ stage 2, grey band = best epoch.
 
 import argparse
 import csv
+import math
 import sys
 from pathlib import Path
 
@@ -39,13 +40,24 @@ def num(v: str) -> float:
 def direct_labels(ax, items, x_last, lo, hi) -> None:
     """Label each line at its last point; nudge labels apart so they never overlap."""
     gap = (hi - lo) * 0.055
+    items = sorted((y, t) for y, t in items if y == y)
     placed = []
-    for y, text in sorted((y, t) for y, t in items if y == y):
-        if placed and y - placed[-1] < gap:
-            y = placed[-1] + gap
-        placed.append(y)
+    for y, _ in items:  # push up to keep a minimum gap ...
+        placed.append(max(y, placed[-1] + gap) if placed else y)
+    over = placed[-1] - (hi - gap * 0.5) if placed else 0
+    if over > 0:  # ... then shift the stack down so it stays inside the plot
+        placed = [y - over for y in placed]
+        for i in range(len(placed) - 2, -1, -1):
+            placed[i] = min(placed[i], placed[i + 1] - gap)
+    for (_, text), y in zip(items, placed):
         ax.annotate(text, (x_last, y), xytext=(6, 0), textcoords="offset points", va="center",
                     fontsize=8, color=TEXT, annotation_clip=False)
+
+
+def recall_ylim(series) -> tuple[float, float]:
+    """Recall axes start just below the lowest value (line charts need no zero baseline)."""
+    vals = [v for ys, _, _ in series.values() for v in ys if v == v]
+    return (max(0.0, math.floor((min(vals) - 0.05) * 10) / 10) if vals else 0.0, 1.01)
 
 
 def panel(ax, title, epochs, series, ylim=None, stage2=None, best=None, legend=True) -> None:
@@ -109,10 +121,9 @@ def main() -> int:
           stage2=stage2, best=best)
     rec = {c: (col[f"recall_{c}"], COLORS.get(c, EXTRA[i % 4]), "-") for i, c in enumerate(classes)}
     rec["macro-F1"] = (col["val_macro_f1"], TEXT, "--")
-    panel(axes[0, 1], "(b) Val recall per class, macro-F1", epochs, rec, ylim=(0, 1.02), stage2=stage2, best=best)
-    panel(axes[1, 0], "(c) Val recall on slices", epochs,
-          {s: (col[f"recall_{s}"], COLORS.get(s, EXTRA[i % 4]), "-") for i, s in enumerate(slices)},
-          ylim=(0, 1.02), stage2=stage2, best=best)
+    panel(axes[0, 1], "(b) Val recall per class, macro-F1", epochs, rec, ylim=recall_ylim(rec), stage2=stage2, best=best)
+    sl = {s: (col[f"recall_{s}"], COLORS.get(s, EXTRA[i % 4]), "-") for i, s in enumerate(slices)}
+    panel(axes[1, 0], "(c) Val recall on slices", epochs, sl, ylim=recall_ylim(sl), stage2=stage2, best=best)
     fpr = {"all safe": (col["fpr_safe"], COLORS["safe"], "-")}
     for s in (s for s in slices if s.startswith("safe_")):
         label = {"safe_own": "own screenshots", "safe_hard_safe": "hard_safe + animated"}.get(s, s)
